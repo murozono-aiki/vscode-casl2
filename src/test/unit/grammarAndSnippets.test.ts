@@ -180,12 +180,29 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
 
     const pkgPath = path.join(ROOT_DIR, 'package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
+      displayName: string;
+      version: string;
+      publisher: string;
+      icon: string;
+      galleryBanner: { color: string; theme: string };
       dependencies: Record<string, string>;
       contributes: {
         debuggers?: unknown;
         keybindings: Array<{ command: string; when: string }>;
+        configuration: {
+          properties: Record<string, { default: unknown }>;
+        };
       };
     };
+    assert.equal(pkg.displayName, 'CASL2 Language Support');
+    assert.equal(pkg.version, '0.1.0');
+    assert.equal(pkg.publisher, 'riyoddoo');
+    assert.equal(pkg.icon, 'images/icon.png');
+    assert.equal(pkg.galleryBanner.theme, 'dark');
+    assert.equal(pkg.contributes.configuration.properties['casl2.alignment.commentColumn'].default, 28);
+    assert.equal(pkg.contributes.configuration.properties['casl2.diagnostics.enabled'].default, true);
+    assert.equal(fs.existsSync(path.join(ROOT_DIR, 'images', 'icon.png')), true);
+    assert.equal(fs.existsSync(path.join(ROOT_DIR, 'CHANGELOG.md')), true);
     assert.deepEqual(pkg.dependencies, {});
     assert.equal(pkg.contributes.debuggers, undefined);
 

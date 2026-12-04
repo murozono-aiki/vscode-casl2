@@ -32,9 +32,9 @@ suite('CASL2 VS Code Extension Integration Tests', () => {
 
     await vscode.commands.executeCommand('casl2.formatDocument');
     const expected = [
-      'MAIN    START                   ; start',
-      '        LD      GR1,VAL         ; load',
-      "MSG     DC      'A   B'         ; lit",
+      'MAIN    START               ; start',
+      '        LD      GR1,VAL     ; load',
+      "MSG     DC      'A   B'     ; lit",
       '        END',
     ].join('\n');
     assert.equal(editor.document.getText(), expected);
@@ -92,6 +92,36 @@ suite('CASL2 VS Code Extension Integration Tests', () => {
     await vscode.commands.executeCommand('casl2.shiftTabAlign');
     assert.equal(editor.document.lineAt(2).text, '        LD');
     assert.equal(editor.selection.active.character, 10);
+  });
+
+  test('リアルタイム診断が不正な CASL2 コードに対してエラー波線を出力し、正しいコードでは 0 件になること', async () => {
+    const invalidDoc = await vscode.workspace.openTextDocument({
+      language: 'casl2',
+      content: [
+        'MAIN    START',
+        '1BAD    NOP',
+        'TOOLONGLB NOP',
+        '        LD      GR8,GR0',
+        '        LD      GR1,VAL,GR0',
+        '        JMP     MAIN',
+        'VAL     DC      1',
+        '        END',
+      ].join('\n'),
+    });
+    await vscode.window.showTextDocument(invalidDoc);
+
+    const invalidDiags = vscode.languages.getDiagnostics(invalidDoc.uri);
+    assert.ok(invalidDiags.length >= 5, `Expected >= 5 diagnostics, got ${invalidDiags.length}`);
+    assert.ok(invalidDiags.every((d) => d.severity === vscode.DiagnosticSeverity.Error));
+
+    const validDoc = await vscode.workspace.openTextDocument({
+      language: 'casl2',
+      content: ['MAIN    START', '        LD      GR1,=1', '        RET', '        END'].join('\n'),
+    });
+    await vscode.window.showTextDocument(validDoc);
+
+    const validDiags = vscode.languages.getDiagnostics(validDoc.uri);
+    assert.equal(validDiags.length, 0);
   });
 
   test('vscode.executeFormatDocumentProvider と不正設定フォールバックが動作すること', async () => {

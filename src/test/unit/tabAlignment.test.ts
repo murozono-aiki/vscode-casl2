@@ -15,10 +15,37 @@ describe('tabAlignment (Tab / Shift+Tab 列位置揃え)', () => {
     assert.equal(res.newCursorCharacter, 16);
   });
 
-  it('[正常系-02] オペランド入力後の Tab で注釈列 (32列目) へ移動・整列すること', () => {
+  it('[正常系-02] オペランド入力後の Tab で注釈列 (28列目) へ移動・整列すること', () => {
     const res = computeTabAlign('        LD      GR1,GR2', 23);
-    assert.equal(res.newLineText, '        LD      GR1,GR2         ');
-    assert.equal(res.newCursorCharacter, 32);
+    assert.equal(res.newLineText, '        LD      GR1,GR2     ');
+    assert.equal(res.newCursorCharacter, 28);
+  });
+
+  it('オペランドなし命令 (RET/NOP/RPUSH/RPOP/END) の後の Tab で直接注釈列 (28列目) へ揃うこと', () => {
+    for (const op of ['RET', 'NOP', 'RPUSH', 'RPOP', 'END']) {
+      const line = `        ${op}`;
+      const res = computeTabAlign(line, line.length);
+      assert.equal(res.newCursorCharacter, 28, `${op} should align directly to col 28`);
+      assert.equal(res.newLineText.length, 28);
+
+      const back = computeShiftTabAlign(res.newLineText, res.newCursorCharacter);
+      assert.equal(back.newLineText, line);
+      assert.equal(back.newCursorCharacter, line.length);
+    }
+  });
+
+  it('START (オペランド任意) の後の Tab はまずオペランド列 (16列目) に止まること', () => {
+    const res = computeTabAlign('MAIN    START', 13);
+    assert.equal(res.newLineText, 'MAIN    START   ');
+    assert.equal(res.newCursorCharacter, 16);
+  });
+
+  it('tabs モード (tabSize=8 と tabSize=4) でオペランドなし命令の Tab が正しく揃うこと', () => {
+    const res8 = computeTabAlign('\tRET', 4, { indentStyle: 'tabs', tabSize: 8 });
+    assert.equal(res8.newLineText, '\tRET\t\t    ');
+
+    const res4 = computeTabAlign('\t\tRET', 5, { indentStyle: 'tabs', tabSize: 4 });
+    assert.equal(res4.newLineText, '\t\tRET\t\t\t\t\t');
   });
 
   it('ラベル入力直後の Tab で命令コード列 (8列目) へ揃うこと', () => {
@@ -54,6 +81,10 @@ describe('tabAlignment (Tab / Shift+Tab 列位置揃え)', () => {
     const trailing = computeShiftTabAlign('        LD      ', 16);
     assert.equal(trailing.newLineText, '        LD');
     assert.equal(trailing.newCursorCharacter, 10);
+
+    const fromComment = computeShiftTabAlign('        LD      GR1,GR2     ', 28);
+    assert.equal(fromComment.newLineText, '        LD      GR1,GR2');
+    assert.equal(fromComment.newCursorCharacter, 23);
 
     const col0 = computeShiftTabAlign('MAIN    START', 0);
     assert.equal(col0.changed, false);
