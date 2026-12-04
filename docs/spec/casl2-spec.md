@@ -66,6 +66,11 @@
 - **実行制御・コールスタック**: `continue`、`next`（`CALL` のステップオーバー）、`stepIn`（`IN`/`OUT`/`RPUSH`/`RPOP` 等の複数ワード展開マクロは 1 ソース行単位で進める）、`stepOut`、`pause`、`terminate`、`disconnect`。`CALL` (`0x80`) と `RET` (`0x81`) をフックして再帰呼び出しを含むコールスタックを正確に管理。
 - **インスペクタ・式評価・メモリ**: スコープは「レジスタ (CPU)」「ラベル / メモリ」「スタック (SP)」の 3 系統。`setVariable` によるレジスタ／フラグ／ラベル書き換え、`evaluate` によるホバー・Watch・Debug Console (`du`/`st`/`p` 等) 評価、`readMemory`/`writeMemory`（16bit ワードをビッグエンディアンバイト列として入出力）を提供。
 
+### 1.8 Phase 2C Web 版 VS Code 対応・タブ幅 8 自動検出（`src/casl2/indentation.ts`, `tsconfig.web.json`）
+- **ブラウザ／WebWorker 完全互換**: 拡張機能本体は Node.js 組み込みモジュール（`node:path` 等）・`Buffer`・`process`・`setImmediate` を一切使わず、`vscode.workspace.fs`・`TextDecoder`・RFC 4648 準拠の純粋 Base64 変換・`setTimeout` で実装。`esbuild --platform=browser` により `dist/web/extension.js` へ単一バンドル化。
+- **マニフェスト互換宣言**: `package.json` に `"browser": "./dist/web/extension.js"` および `"capabilities": { "virtualWorkspaces": true, "untrustedWorkspaces": { "supported": true } }` を定義。
+- **タブインデントファイルのタブ幅自動調整**: `isTabIndentedCasl2Document` により行頭・コード区切りがタブ主体のファイルを開いた初回表示時のみ `insertSpaces: false` かつ `[casl2]` 既定タブ幅（`8`）を設定し、以降のユーザーによる手動切り替えは上書きしない。
+
 ---
 
 ## 2. `node-casl2-comet2/node-casl2` からの参考要素と選別判断
@@ -79,4 +84,4 @@
 | **コアロジックと UI の分離・テスト構成** | `node-casl2-core` と CLI UI (`src/ui/`) の分離、ユニットテスト配置 | **採用**（`src/casl2/*` 純粋ロジック層と `src/extension.ts` アダプタ層の分離） | VS Code API なしで高速な自動単体テストが可能になるため。 |
 | **`--useGR8`（GR8 汎用レジスタ拡張）** | オプションで `GR8` を許可 | **不採用** | IPA 基本情報技術者試験の CASL2 仕様に存在せず、学習者の混乱を招くため。 |
 | **`--enableLabelScope` / `--allowNegativeValueForEffectiveAddress`** | 独自アセンブラ拡張オプション | **不採用** | 試験仕様外の方言であり、本拡張機能（静的編集支援）の対象外であるため。 |
-| **アセンブラ・COMET2 仮想マシン実行** | CLI によるアセンブル／バイナリ出力 | **Phase 2A / 2B で内蔵済み** | `vscode` 非依存の純粋 TypeScript 実装により、対話型シミュレータおよび DAP デバッガとして統合済み（Web 版は Phase 2C）。 |
+| **アセンブラ・COMET2 仮想マシン実行** | CLI によるアセンブル／バイナリ出力 | **Phase 2A〜2C で完全内蔵済み** | `vscode` 非依存の純粋 TypeScript 実装により、対話型シミュレータ・DAP デバッガ・Web 版 VS Code 対応として統合済み。 |

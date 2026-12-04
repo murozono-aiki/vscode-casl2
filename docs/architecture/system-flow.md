@@ -71,6 +71,7 @@ sequenceDiagram
   - `HoverProvider` は `hover.ts` を呼び出し、命令の書式・フラグ変化・レジスタ仕様・定義済みラベルをホバー表示します（文字列・注釈内は対象外）。
   - COMET2 実行（`casl2.run` / `casl2.runInteractive`）では、`assembleCasl2` が `labelScope` に従って 2 パスアセンブルを行い、成功時に `Comet2Pseudoterminal` 上で `Comet2VM`（`uninitializedFill` / `maxSteps` 適用）および `Comet2Repl`（`comet>`、`defaultDumpLines` 適用、`<OSZ>` 表記・`du [ADDR [N]]`・`st [N]` 対応）を起動します。
   - Phase 2B DAP デバッグ（`casl2.debug` / デバッグ構成 `"casl2"`）では、`Casl2DebugAdapter`（`DebugAdapterInlineImplementation`）がリクエストを直列キュー経由で純粋 TypeScript 製 `Casl2DebugSession` へ渡し、`launch` 完了後に `initialized` を通知します。`executableLineToAddress` によるブレークポイントの次命令スナップ、`IN`/`OUT`/`RPUSH`/`RPOP` マクロの 1 ソース行単位ステップ実行、`CALL`/`RET` コールスタック追跡、`GR0`〜`GR7`/`PR`/`SP`/`FR <OSZ>`/ラベルの参照・変更、ホバー・Debug Console 評価、メモリ読み書き、および `vscode.window.showInputBox` による `IN` 入力プロンプトを提供します。
+  - タブインデント自動検出・Web 版 VS Code 対応（Phase 2C）では、`extension.ts` が CASL2 エディタの初回表示時に `isTabIndentedCasl2Document` を評価し、タブ主体かつ未初期化であれば `editor.options = { insertSpaces: false, tabSize: resolveCasl2DefaultTabSize(...) }`（既定 8）を適用します。また仮想ワークスペース・ブラウザホスト（`vscode.dev`）でも `vscode.workspace.fs` / `TextDecoder` / 純粋 Base64 / `setTimeout` により同一コードがそのまま動作します。
 - **例外・境界値ハンドリング**:
   - **未閉じ文字リテラル（例: `'ABC`）や不正記号開始行**: 例外をスローせず、該当行を破壊的に変更しないよう原文のままスキップし、`DiagnosticItem` として記録した上で `OutputChannel` に日本語警告を出力します。
   - **設定値不正（負数・0・列順序逆転・未知のインデント種別等）**: `normalizeAlignmentConfig` が安全なデフォルト値へフォールバックし、日本語警告を `OutputChannel` に記録します。

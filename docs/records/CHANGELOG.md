@@ -12,6 +12,20 @@
 - VS Code 統合ターミナル上で動作する `Comet2Pseudoterminal`（`casl2.run` / `casl2.runInteractive`）および詳細リスト表示（`casl2.assembleListing`）の実装
 - ラベルスコープ設定（`casl2.assembler.labelScope`）、未指定初期値設定（`casl2.comet2.uninitializedFill`）、最大ステップ数設定（`casl2.comet2.maxSteps`）の追加
 
+### 追加・変更内容 (Phase 2C およびタブインデント開時タブ幅 8 自動適用)
+- タブインデント自動判定 `isTabIndentedCasl2Document`（`src/casl2/indentation.ts`）および初回表示時のタブ使用・既定タブ幅 8 適用（`resolveCasl2DefaultTabSize` in `src/config.ts`、`src/extension.ts`）の実装
+- Web 版 VS Code（`vscode.dev`）向けブラウザバンドル生成（`esbuild` + `package.json#browser` + `tsconfig.web.json` + `capabilities.virtualWorkspaces` / `untrustedWorkspaces`）の実装
+- ランタイムからの Node.js 固有 API 排除（`src/comet2/debugSession.ts` の純粋 Base64 / `setTimeout` 化、`src/debugAdapter.ts` / `src/extension.ts` の `node:path` / `Buffer` / `process` 除去・仮想 URI 対応）
+- `src/test/unit/indentation.test.ts`・`src/test/unit/webBundle.test.ts` および VS Code 結合テスト（タブインデント自動タブ幅 8 検証）の追加
+
+#### ADR-010: Phase 2C Web 版 VS Code ブラウザバンドルとタブ幅 8 自動適用
+- **背景**: Phase 2B までで機能は揃ったものの、`dist/web/extension.js` 未対応のため `vscode.dev` 等のブラウザ環境では動作しなかった。また `[casl2]` の `editor.detectIndentation: false` と `editor.tabSize: 8` により、既存のタブインデントファイルを開いた際に `insertSpaces` が `true` のまま残る、あるいはユーザー環境の `tabSize: 4` が見える違和感があった。
+- **決定**:
+  1. `editor.detectIndentation: false` の利点（スペース基準ファイルでのタブ幅 8 維持・意図しない 4 桁化防止）は保持しつつ、ファイル初回表示時のみ `isTabIndentedCasl2Document` でタブ主体と判定された場合に `editor.options = { insertSpaces: false, tabSize: resolveCasl2DefaultTabSize(doc) }`（既定 8）を適用し、同一ドキュメントでの手動変更は `Set<string>` で保護して上書きしない。
+  2. `esbuild` を `devDependencies` のみに追加し、`dependencies: {}` を保ったまま `src/extension.ts` を `dist/web/extension.js`（`--platform=browser`）へバンドルする。
+  3. 純粋 TypeScript での Base64 変換・`TextDecoder`・`setTimeout`・URI 文字列ヘルパにより Node.js 固有 API をゼロにし、`node:vm` ブラウザサンドボックスで実起動・DAP デバッグを自動検証する。
+- **影響・利点**: デスクトップ版・Web 版（`vscode.dev` / 仮想ワークスペース / Restricted Mode）の双方を単一コードベース・ランタイム依存ゼロで提供できるようになった。
+
 ### 追加・変更内容 (Phase 2B およびダンプ・FR 表示拡張)
 - ダンプ設定 `casl2.comet2.dumpLines`（既定 `16` 行 = 128 語）の追加、`du [ADDR [N]]` / `st [N]` による語数指定対応、および `formatRegisters()` の `FR  000  (    0) <OSZ>` ビットラベル付与と部分行ダンプ列整列
 - アセンブラ `AssembledProgram.executableLineToAddress` の追加

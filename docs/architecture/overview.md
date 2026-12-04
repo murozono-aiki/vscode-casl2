@@ -19,9 +19,9 @@
   - 命令コード・汎用レジスタ・定義済みラベルのホバー情報表示（`HoverProvider`）
   - Phase 2A: 純粋 TypeScript 製 2 パスアセンブラ・COMET2 仮想マシン・対話型シミュレータ（`comet>`）およびアセンブル詳細リスト表示
   - Phase 2B: VS Code DAP（Debug Adapter Protocol）統合（ブレークポイント、ステップ実行、コールスタック、変数／メモリビューア、Debug Console REPL）
+  - Phase 2C: Web 版 VS Code（`vscode.dev` / 仮想ワークスペース・Restricted Mode）対応ブラウザバンドル（`dist/web/extension.js`）およびタブインデントファイル開時のタブ幅 8 自動適用
   - `node-casl2-comet2/node-casl2`（MIT）の設計思想のうち試験仕様に適合する開発者体験・テスト分離パターンの取り込み
-- **対象外（Non-Goals / 後続フェーズ）**:
-  - Web版 VSCode（`vscode.dev` / GitHub Codespaces 等のブラウザ実行環境）対応（Phase 2C）
+- **対象外（Non-Goals）**:
   - 試験仕様から外れる独自方言（`GR8` や実効アドレスの負値許容等）
 
 ---
@@ -30,7 +30,7 @@
 
 | レイヤー / カテゴリ | 採用技術 | 選定理由・役割 |
 |---|---|---|
-| **言語・ランタイム** | TypeScript / Node.js (デスクトップ版 VS Code Extension Host) | 型安全性を確保しつつ VS Code 標準の拡張機能 API と高い親和性を持つため。 |
+| **言語・ランタイム** | TypeScript / Node.js + WebWorker (`esbuild` バンドル) | デスクトップ版 VS Code (`out/`) と Web 版 VS Code (`dist/web/extension.js`) の双方で動作させるため。 |
 | **拡張機能基盤** | Visual Studio Code Extension API (`^1.90.0`) | フォーマッタ・コマンド・キーバインド・設定スキーマ・OutputChannel を標準 UI に統合するため。 |
 | **構文強調・補完定義** | TextMate Grammar (`tmLanguage.json`), Language Configuration, Snippets JSON | 宣言的ファイルのみで高速・安定したハイライトとスニペット展開を実現するため。 |
 | **ランタイム外部依存** | なし（依存ゼロ） | 学習者環境に余計な外部依存を持ち込まず、攻撃面と保守コストを最小化するため。 |

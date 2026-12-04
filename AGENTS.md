@@ -21,11 +21,13 @@
 | コマンド | 用途 |
 |---|---|
 | `npm run watch` | TypeScript のウォッチビルド起動 |
-| `npm run compile` | TypeScript のビルド (`out/` へ出力) |
-| `npm test` | 純粋ロジック・静的定義の単体テスト実行 (`node --test`) |
+| `npm run compile` | デスクトップ版 (`out/`) および Web 版 (`dist/web/extension.js`) のビルド |
+| `npm run compile:web` | Web 版 VS Code 向け単一ブラウザバンドル生成 (`esbuild`) |
+| `npm test` | 純粋ロジック・静的定義・Web サンドボックスの単体テスト実行 (`node --test`) |
 | `npm run test:ext` | VS Code Extension Host 上での結合テスト実行 |
 | `npm run lint` | ESLint による静的解析・リンター実行 |
-| `npm run typecheck` | TypeScript 型チェック (`tsc --noEmit`) |
+| `npm run typecheck` | TypeScript 型チェック（Node + Web (`tsconfig.web.json`)） |
+| `npm run typecheck:web` | WebWorker 環境を想定したブラウザ互換性型チェック |
 
 ## 4. Git コミット・プッシュ・デプロイ方針
 - **自動コミット・プッシュ運用 (Conventional Commits)**:
@@ -37,9 +39,10 @@
 - **IPA 基本情報技術者試験（FE）CASL2 / COMET2 仕様への厳格な準拠**:
   - 定義する命令コード・擬似命令・マクロ命令・汎用レジスタ（`GR0`〜`GR7`）・機械語エンコードは、IPA 基本情報技術者試験 CASL2 / COMET2 仕様に準拠したもののみを対象とします（`GR8` や実効アドレスの負値許容などの独自方言は取り込みません）。
   - ラベルスコープは標準的・環境非依存な大域空間（`global`）を既定としつつ、ユーザー設定により `START`〜`END` 単位の局所空間（`local`）を選択可能とします。
-- **現在の実装フェーズ（Phase 2B 完了）**:
-  - 静的編集支援（v1.0.0）に加え、Phase 2A（純粋 TypeScript 製 2 パスアセンブラ・COMET2 仮想マシン・対話型シミュレータ `comet>`）および Phase 2B（VS Code インライン DAP デバッガ統合）を内蔵しています。Web 版 VS Code 対応（Phase 2C）は後続フェーズです。
+- **現在の実装フェーズ（Phase 2C 完了）**:
+  - 静的編集支援（v1.0.0）、Phase 2A（2 パスアセンブラ・COMET2 VM・対話型シミュレータ `comet>`）、Phase 2B（インライン DAP デバッガ）に加え、Phase 2C（Web 版 VS Code `vscode.dev` / 仮想ワークスペース・Restricted Mode 対応、`dist/web/extension.js`）を実装済みです。
 - **依存関係と責務分離**:
   - ランタイム依存パッケージ（`dependencies`）はゼロを維持し、外部ネットワーク通信や任意シェルコマンド実行は行いません。
+  - `src/` 全体で Node.js 固有 API（`node:path`、`Buffer`、`process`、`setImmediate` 等）を排除し、WebWorker 環境でも動作する純粋な構成を維持します。
   - `src/casl2/` および `src/comet2/` 配下の純粋ドメインロジックは `vscode` API に依存させず、テスト容易性と保守性を維持します。
   - コード変更を行う前に、関連する `/docs` 配下のドキュメントを確認し、変更後はドキュメントを同期してください。
