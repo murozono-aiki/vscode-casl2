@@ -2,7 +2,7 @@
   "name": "vscode-casl2",
   "displayName": "CASL2 Language Support",
   "description": "基本情報技術者試験（FE）のCASL2仕様に準拠したシンタックスハイライト・スニペット・Tab列揃え・コード整形・リアルタイム構文診断を提供するVS Code拡張機能です。",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "publisher": "riyoddoo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -124,26 +124,6 @@
           "default": 1,
           "minimum": 1,
           "description": "前の要素が列位置を超過した場合に挿入する最小の区切り空白数を指定します。"
-        },
-        "casl2.alignment.indentStyle": {
-          "type": "string",
-          "enum": [
-            "spaces",
-            "tabs"
-          ],
-          "enumDescriptions": [
-            "半角スペースで列位置を揃えます。",
-            "タブ文字（不足分は半角スペース）で列位置を揃えます。"
-          ],
-          "default": "spaces",
-          "description": "列位置揃えに使用する文字種別を指定します。"
-        },
-        "casl2.alignment.tabSize": {
-          "type": "integer",
-          "default": 8,
-          "minimum": 1,
-          "maximum": 32,
-          "description": "列幅計算およびタブ整形時のタブ幅を指定します。"
         },
         "casl2.alignment.preserveCommentOnlyLines": {
           "type": "boolean",
