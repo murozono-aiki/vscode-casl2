@@ -1,12 +1,15 @@
 import * as vscode from 'vscode';
+import { getCasl2QuickFixes } from './casl2/codeActions';
+import { Casl2CompletionKind, getCasl2Completions } from './casl2/completion';
 import { formatCasl2Text } from './casl2/formatter';
 import { getCasl2Hover } from './casl2/hover';
 import { isTabIndentedCasl2Document } from './casl2/indentation';
+import { getCasl2SignatureHelp } from './casl2/signatureHelp';
 import {
-  CASL2_SNIPPETS,
-  renderCasl2SnippetBody,
-  renderCasl2SnippetPreview,
-} from './casl2/snippets';
+  analyzeCasl2Document,
+  Casl2SymbolKind,
+  getCasl2FoldingRanges,
+} from './casl2/symbols';
 import { computeShiftTabAlign, computeTabAlign } from './casl2/tabAlignment';
 import { AlignmentConfig } from './casl2/types';
 import { validateCasl2Document } from './casl2/validator';
@@ -127,6 +130,13 @@ async function handleTabCommand(
   }
 
   editor.selections = nextSelections;
+
+  if (direction === 'forward' && nextSelections.length === 1) {
+    const pos = nextSelections[0].active;
+    if (getCasl2SignatureHelp(editor.document.getText(), pos.line, pos.character)) {
+      void vscode.commands.executeCommand('editor.action.triggerParameterHints');
+    }
+  }
 }
 
 function updateDiagnostics(
@@ -237,10 +247,41 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   });
 
-  const snippetCompletionProvider = vscode.languages.registerCompletionItemProvider(
+  const mapCompletionKind = (kind: Casl2CompletionKind): vscode.CompletionItemKind => {
+    switch (kind) {
+      case 'snippet':
+        return vscode.CompletionItemKind.Snippet;
+      case 'instruction':
+        return vscode.CompletionItemKind.Keyword;
+      case 'macro':
+        return vscode.CompletionItemKind.Function;
+      case 'register':
+        return vscode.CompletionItemKind.Variable;
+      case 'label':
+        return vscode.CompletionItemKind.Constant;
+    }
+  };
+
+  const mapSymbolKind = (kind: Casl2SymbolKind): vscode.SymbolKind => {
+    switch (kind) {
+      case 'program':
+        return vscode.SymbolKind.Module;
+      case 'constant':
+        return vscode.SymbolKind.Constant;
+      case 'variable':
+        return vscode.SymbolKind.Variable;
+      case 'label':
+        return vscode.SymbolKind.Function;
+    }
+  };
+
+  const completionProvider = vscode.languages.registerCompletionItemProvider(
     CASL2_SELECTOR,
     {
-      provideCompletionItems(document: vscode.TextDocument): vscode.CompletionItem[] {
+      provideCompletionItems(
+        document: vscode.TextDocument,
+        position: vscode.Position
+      ): vscode.CompletionItem[] {
         const activeEditor = vscode.window.activeTextEditor;
         const matchingEditor =
           activeEditor && activeEditor.document.uri.toString() === document.uri.toString()
@@ -253,20 +294,66 @@ export function activate(context: vscode.ExtensionContext): void {
           outputChannel,
           matchingEditor?.options
         );
+        const labelScope = loadLabelScope(document.uri);
+        const items = getCasl2Completions(
+          document.getText(),
+          position.line,
+          position.character,
+          config,
+          { labelScope }
+        );
 
-        return CASL2_SNIPPETS.map((spec) => {
-          const item = new vscode.CompletionItem(spec.prefix, vscode.CompletionItemKind.Snippet);
-          item.detail = spec.name;
-          item.insertText = new vscode.SnippetString(renderCasl2SnippetBody(spec, config));
-
-          const docs = new vscode.MarkdownString();
-          docs.appendMarkdown(`${spec.description}\n\n`);
-          docs.appendCodeblock(renderCasl2SnippetPreview(spec, config), 'casl2');
-          item.documentation = docs;
+        return items.map((spec) => {
+          const item = new vscode.CompletionItem(spec.label, mapCompletionKind(spec.kind));
+          item.detail = spec.detail;
+          item.sortText = spec.sortText;
+          item.insertText = spec.isSnippet
+            ? new vscode.SnippetString(spec.insertText)
+            : spec.insertText;
+          item.documentation = new vscode.MarkdownString(spec.documentationMarkdown);
           return item;
         });
       },
-    }
+    },
+    ','
+  );
+
+  const signatureHelpProvider = vscode.languages.registerSignatureHelpProvider(
+    CASL2_SELECTOR,
+    {
+      provideSignatureHelp(
+        document: vscode.TextDocument,
+        position: vscode.Position
+      ): vscode.SignatureHelp | undefined {
+        const res = getCasl2SignatureHelp(
+          document.getText(),
+          position.line,
+          position.character
+        );
+        if (!res) {
+          return undefined;
+        }
+        const help = new vscode.SignatureHelp();
+        help.activeSignature = res.activeSignature;
+        help.activeParameter = res.activeParameter;
+        help.signatures = res.signatures.map((sig) => {
+          const sigInfo = new vscode.SignatureInformation(
+            sig.label,
+            new vscode.MarkdownString(sig.documentation)
+          );
+          sigInfo.parameters = sig.parameters.map(
+            (p) =>
+              new vscode.ParameterInformation(
+                p.label,
+                new vscode.MarkdownString(p.documentation)
+              )
+          );
+          return sigInfo;
+        });
+        return help;
+      },
+    },
+    { triggerCharacters: [' ', '\t', ','], retriggerCharacters: [',', ' '] }
   );
 
   const hoverProvider = vscode.languages.registerHoverProvider(CASL2_SELECTOR, {
@@ -277,7 +364,9 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!enabled) {
         return undefined;
       }
-      const info = getCasl2Hover(document.getText(), position.line, position.character);
+      const info = getCasl2Hover(document.getText(), position.line, position.character, {
+        labelScope: loadLabelScope(document.uri),
+      });
       if (!info) {
         return undefined;
       }
@@ -288,6 +377,252 @@ export function activate(context: vscode.ExtensionContext): void {
         info.endChar
       );
       return new vscode.Hover(new vscode.MarkdownString(info.markdown), range);
+    },
+  });
+
+  const definitionProvider = vscode.languages.registerDefinitionProvider(CASL2_SELECTOR, {
+    provideDefinition(
+      document: vscode.TextDocument,
+      position: vscode.Position
+    ): vscode.Location | undefined {
+      const idx = analyzeCasl2Document(document.getText(), {
+        labelScope: loadLabelScope(document.uri),
+      });
+      const def = idx.resolveDefinitionAt(position.line, position.character);
+      if (!def) {
+        return undefined;
+      }
+      return new vscode.Location(
+        document.uri,
+        new vscode.Range(def.line, def.startChar, def.line, def.endChar)
+      );
+    },
+  });
+
+  const referenceProvider = vscode.languages.registerReferenceProvider(CASL2_SELECTOR, {
+    provideReferences(
+      document: vscode.TextDocument,
+      position: vscode.Position,
+      context: vscode.ReferenceContext
+    ): vscode.Location[] {
+      const idx = analyzeCasl2Document(document.getText(), {
+        labelScope: loadLabelScope(document.uri),
+      });
+      const refs = idx.findReferencesAt(
+        position.line,
+        position.character,
+        context.includeDeclaration
+      );
+      return refs.map(
+        (r) =>
+          new vscode.Location(
+            document.uri,
+            new vscode.Range(r.line, r.startChar, r.line, r.endChar)
+          )
+      );
+    },
+  });
+
+  const documentHighlightProvider = vscode.languages.registerDocumentHighlightProvider(
+    CASL2_SELECTOR,
+    {
+      provideDocumentHighlights(
+        document: vscode.TextDocument,
+        position: vscode.Position
+      ): vscode.DocumentHighlight[] {
+        const idx = analyzeCasl2Document(document.getText(), {
+          labelScope: loadLabelScope(document.uri),
+        });
+        const hits = idx.findHighlightsAt(position.line, position.character);
+        return hits.map(
+          (h) =>
+            new vscode.DocumentHighlight(
+              new vscode.Range(h.line, h.startChar, h.line, h.endChar),
+              h.role === 'definition' || h.role === 'write'
+                ? vscode.DocumentHighlightKind.Write
+                : vscode.DocumentHighlightKind.Read
+            )
+        );
+      },
+    }
+  );
+
+  const renameProvider = vscode.languages.registerRenameProvider(CASL2_SELECTOR, {
+    prepareRename(
+      document: vscode.TextDocument,
+      position: vscode.Position
+    ): vscode.Range | { range: vscode.Range; placeholder: string } {
+      const idx = analyzeCasl2Document(document.getText(), {
+        labelScope: loadLabelScope(document.uri),
+      });
+      const prep = idx.prepareRenameAt(position.line, position.character);
+      if (!prep) {
+        throw new Error('カーソル位置のトークンは名前変更できません（定義済みのラベルのみ対象です）。');
+      }
+      return {
+        range: new vscode.Range(prep.line, prep.startChar, prep.line, prep.endChar),
+        placeholder: prep.name,
+      };
+    },
+    provideRenameEdits(
+      document: vscode.TextDocument,
+      position: vscode.Position,
+      newName: string
+    ): vscode.WorkspaceEdit {
+      const idx = analyzeCasl2Document(document.getText(), {
+        labelScope: loadLabelScope(document.uri),
+      });
+      const res = idx.computeRenameEdits(position.line, position.character, newName);
+      if (res.error) {
+        throw new Error(res.error);
+      }
+      const wsEdit = new vscode.WorkspaceEdit();
+      for (const edit of res.edits) {
+        wsEdit.replace(
+          document.uri,
+          new vscode.Range(edit.line, edit.startChar, edit.line, edit.endChar),
+          edit.newText
+        );
+      }
+      return wsEdit;
+    },
+  });
+
+  const documentSymbolProvider = vscode.languages.registerDocumentSymbolProvider(CASL2_SELECTOR, {
+    provideDocumentSymbols(document: vscode.TextDocument): vscode.DocumentSymbol[] {
+      const idx = analyzeCasl2Document(document.getText(), {
+        labelScope: loadLabelScope(document.uri),
+      });
+      const result: vscode.DocumentSymbol[] = [];
+
+      for (const unit of idx.units) {
+        const endLineText = document.lineAt(unit.endLine).text;
+        const unitRange = new vscode.Range(
+          unit.startLine,
+          0,
+          unit.endLine,
+          endLineText.length
+        );
+        const selRange = new vscode.Range(
+          unit.startLine,
+          unit.startSpan.startChar,
+          unit.startLine,
+          unit.startSpan.endChar
+        );
+        const unitSymbol = new vscode.DocumentSymbol(
+          unit.name,
+          'START〜END',
+          vscode.SymbolKind.Module,
+          unitRange,
+          selRange
+        );
+
+        for (const def of idx.definitions) {
+          if (def.unitIndex !== unit.unitIndex || def.isEntry) {
+            continue;
+          }
+          const lineLen = document.lineAt(def.line).text.length;
+          const child = new vscode.DocumentSymbol(
+            def.name,
+            def.opcode,
+            mapSymbolKind(def.kind),
+            new vscode.Range(def.line, 0, def.line, lineLen),
+            new vscode.Range(def.line, def.startChar, def.line, def.endChar)
+          );
+          unitSymbol.children.push(child);
+        }
+
+        result.push(unitSymbol);
+      }
+
+      for (const def of idx.definitions) {
+        if (def.unitIndex !== -1) {
+          continue;
+        }
+        const lineLen = document.lineAt(def.line).text.length;
+        result.push(
+          new vscode.DocumentSymbol(
+            def.name,
+            def.opcode,
+            mapSymbolKind(def.kind),
+            new vscode.Range(def.line, 0, def.line, lineLen),
+            new vscode.Range(def.line, def.startChar, def.line, def.endChar)
+          )
+        );
+      }
+
+      return result;
+    },
+  });
+
+  const codeActionsProvider = vscode.languages.registerCodeActionsProvider(
+    CASL2_SELECTOR,
+    {
+      provideCodeActions(
+        document: vscode.TextDocument,
+        range: vscode.Range,
+        context: vscode.CodeActionContext
+      ): vscode.CodeAction[] {
+        const activeEditor = vscode.window.activeTextEditor;
+        const matchingEditor =
+          activeEditor && activeEditor.document.uri.toString() === document.uri.toString()
+            ? activeEditor
+            : vscode.window.visibleTextEditors.find(
+                (ed) => ed.document.uri.toString() === document.uri.toString()
+              );
+        const config = loadAlignmentConfig(
+          document,
+          outputChannel,
+          matchingEditor?.options
+        );
+        const text = document.getText();
+        const allDiags = validateCasl2Document(text, {
+          labelScope: loadLabelScope(document.uri),
+        });
+        const relevantDiags = allDiags.filter(
+          (d) =>
+            (d.line >= range.start.line && d.line <= range.end.line) ||
+            d.code === 'CASL2-W003'
+        );
+        const quickFixes = getCasl2QuickFixes(text, relevantDiags, config);
+
+        return quickFixes.map((fix) => {
+          const action = new vscode.CodeAction(fix.title, vscode.CodeActionKind.QuickFix);
+          action.isPreferred = fix.isPreferred;
+          const wsEdit = new vscode.WorkspaceEdit();
+          for (const edit of fix.edits) {
+            wsEdit.replace(
+              document.uri,
+              new vscode.Range(edit.line, edit.startChar, edit.line, edit.endChar),
+              edit.newText
+            );
+          }
+          action.edit = wsEdit;
+          const matchedVscodeDiags = context.diagnostics.filter(
+            (vd) => vd.code === fix.diagnosticCode
+          );
+          if (matchedVscodeDiags.length > 0) {
+            action.diagnostics = matchedVscodeDiags;
+          }
+          return action;
+        });
+      },
+    },
+    { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }
+  );
+
+  const foldingRangeProvider = vscode.languages.registerFoldingRangeProvider(CASL2_SELECTOR, {
+    provideFoldingRanges(document: vscode.TextDocument): vscode.FoldingRange[] {
+      return getCasl2FoldingRanges(document.getText()).map(
+        (r) =>
+          new vscode.FoldingRange(
+            r.startLine,
+            r.endLine,
+            r.kind === 'comment'
+              ? vscode.FoldingRangeKind.Comment
+              : vscode.FoldingRangeKind.Region
+          )
+      );
     },
   });
 
@@ -506,8 +841,16 @@ export function activate(context: vscode.ExtensionContext): void {
     changeListener,
     closeListener,
     configListener,
-    snippetCompletionProvider,
+    completionProvider,
+    signatureHelpProvider,
     hoverProvider,
+    definitionProvider,
+    referenceProvider,
+    documentHighlightProvider,
+    renameProvider,
+    documentSymbolProvider,
+    codeActionsProvider,
+    foldingRangeProvider,
     docFormatter,
     rangeFormatter,
     formatDocCmd,

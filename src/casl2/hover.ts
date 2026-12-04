@@ -1,6 +1,13 @@
 import { getInstructionSpec, getRegisterSpec } from './instructions';
 import { parseCasl2Line } from './lineParser';
-import { Casl2HoverInfo, InstructionCategory, InstructionSpec, RegisterSpec } from './types';
+import { analyzeCasl2Document } from './symbols';
+import {
+  Casl2HoverInfo,
+  InstructionCategory,
+  InstructionSpec,
+  LabelScope,
+  RegisterSpec,
+} from './types';
 
 function isWordChar(ch: string): boolean {
   return (
@@ -113,7 +120,8 @@ function isWithinSpan(
 export function getCasl2Hover(
   documentText: string,
   lineNumber: number,
-  character: number
+  character: number,
+  options?: { readonly labelScope?: LabelScope }
 ): Casl2HoverInfo | null {
   const lines = documentText.split(/\r?\n/);
   if (lineNumber < 0 || lineNumber >= lines.length) {
@@ -176,7 +184,11 @@ export function getCasl2Hover(
     (isWithinSpan(wordStart, wordEnd, tokens.operandsSpan) ||
       isWithinSpan(wordStart, wordEnd, tokens.labelSpan))
   ) {
-    const def = findLabelDefinition(lines, word);
+    const docIndex = analyzeCasl2Document(documentText, options);
+    const resolvedDef = docIndex.resolveDefinitionAt(lineNumber, character);
+    const def = resolvedDef
+      ? { lineNumber: resolvedDef.line, lineText: resolvedDef.lineText }
+      : findLabelDefinition(lines, word);
     if (def) {
       return {
         markdown: [

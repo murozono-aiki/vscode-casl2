@@ -943,6 +943,18 @@ export function validateCasl2Document(
       );
     }
 
+    if (!tokens.label && tokens.leadingWhitespace.length === 0 && spec.mnemonic !== 'START') {
+      pushDiag(
+        diagnostics,
+        lineIdx,
+        opcodeSpan.start,
+        opcodeSpan.end,
+        'error',
+        'CASL2-E004',
+        'ラベルを省略する場合、命令コードの前に 1 文字以上の空白（またはタブ）が必要です。'
+      );
+    }
+
     const ops =
       tokens.operands && tokens.operandsSpan
         ? splitOperands(tokens.operands, tokens.operandsSpan.start, lineIdx, diagnostics)

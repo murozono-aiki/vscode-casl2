@@ -405,4 +405,105 @@ suite('CASL2 VS Code Extension Integration Tests', () => {
       await editorCfg.update('tabSize', undefined, vscode.ConfigurationTarget.Global);
     }
   });
+
+  test('Completion / SignatureHelp / Definition / References / Highlight / Symbol / Rename / CodeAction / Folding が動作すること', async () => {
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'casl2',
+      content: [
+        '; c1',
+        '; c2',
+        'MAIN    START',
+        '        LD      GR1,VAL',
+        'LD      GR2,GR1',
+        '        ADDA    GR1,',
+        '        RET',
+        'VAL     DC      5',
+        '        END',
+      ].join('\n'),
+    });
+    const editor = await vscode.window.showTextDocument(doc);
+
+    // Completion: ADDA 第2オペランド (GR0..7 + VAL)
+    const compList = await vscode.commands.executeCommand<vscode.CompletionList>(
+      'vscode.executeCompletionItemProvider',
+      doc.uri,
+      new vscode.Position(5, 20)
+    );
+    assert.ok(compList.items.some((i) => i.label === 'VAL'));
+    assert.ok(compList.items.some((i) => i.label === 'GR2'));
+
+    // Signature Help: ADDA GR1,|
+    const sigHelp = await vscode.commands.executeCommand<vscode.SignatureHelp>(
+      'vscode.executeSignatureHelpProvider',
+      doc.uri,
+      new vscode.Position(5, 20),
+      ','
+    );
+    assert.ok(sigHelp && sigHelp.signatures.length >= 2);
+    assert.equal(sigHelp.activeParameter, 1);
+
+    // Go to Definition: VAL (line 3, col 20) -> line 7
+    const defs = await vscode.commands.executeCommand<vscode.Location[]>(
+      'vscode.executeDefinitionProvider',
+      doc.uri,
+      new vscode.Position(3, 20)
+    );
+    assert.equal(defs.length, 1);
+    assert.equal(defs[0].range.start.line, 7);
+
+    // Find All References: VAL -> line 3 & line 7
+    const refs = await vscode.commands.executeCommand<vscode.Location[]>(
+      'vscode.executeReferenceProvider',
+      doc.uri,
+      new vscode.Position(3, 20)
+    );
+    assert.equal(refs.length, 2);
+
+    // Document Highlights: GR1 -> lines 3, 4, 5
+    const highlights = await vscode.commands.executeCommand<vscode.DocumentHighlight[]>(
+      'vscode.executeDocumentHighlights',
+      doc.uri,
+      new vscode.Position(3, 17)
+    );
+    assert.ok(highlights.length >= 3);
+
+    // Document Symbol (Go to Symbol in File): MAIN with child VAL
+    const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
+      'vscode.executeDocumentSymbolProvider',
+      doc.uri
+    );
+    assert.equal(symbols.length, 1);
+    assert.equal(symbols[0].name, 'MAIN');
+    assert.ok(symbols[0].children.some((c) => c.name === 'VAL'));
+
+    // Code Action (Quick Fix): CASL2-E004 on line 4 ("LD      GR2,GR1")
+    const e004Diags = vscode.languages
+      .getDiagnostics(doc.uri)
+      .filter((d) => d.code === 'CASL2-E004');
+    assert.equal(e004Diags.length, 1);
+    const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+      'vscode.executeCodeActionProvider',
+      doc.uri,
+      new vscode.Range(4, 0, 4, 2)
+    );
+    assert.ok(actions.some((a) => a.title.includes('空白')));
+
+    // Folding Ranges: comment block (0..1) + START..END (2..8)
+    const folds = await vscode.commands.executeCommand<vscode.FoldingRange[]>(
+      'vscode.executeFoldingRangeProvider',
+      doc.uri
+    );
+    assert.equal(folds.length, 2);
+
+    // Rename: VAL -> NUM
+    const renameEdit = await vscode.commands.executeCommand<vscode.WorkspaceEdit>(
+      'vscode.executeDocumentRenameProvider',
+      doc.uri,
+      new vscode.Position(3, 20),
+      'NUM'
+    );
+    assert.ok(renameEdit);
+    await vscode.workspace.applyEdit(renameEdit);
+    assert.ok(editor.document.getText().includes('NUM     DC      5'));
+  });
 });

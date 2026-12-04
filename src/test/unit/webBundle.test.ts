@@ -52,7 +52,17 @@ describe('Phase 2C: Web バンドル互換性・サンドボックス検証', ()
     const mockVscode = {
       EventEmitter: MockEmitter,
       DiagnosticSeverity: { Error: 0, Warning: 1 },
-      CompletionItemKind: { Snippet: 14 },
+      CompletionItemKind: {
+        Snippet: 14,
+        Keyword: 13,
+        Function: 2,
+        Variable: 5,
+        Constant: 20,
+      },
+      SymbolKind: { Module: 1, Constant: 13, Variable: 12, Function: 11 },
+      CodeActionKind: { QuickFix: 'quickfix' },
+      DocumentHighlightKind: { Text: 0, Read: 1, Write: 2 },
+      FoldingRangeKind: { Comment: 1, Region: 3 },
       Diagnostic: class {
         public source = '';
         public code = '';
@@ -165,7 +175,15 @@ describe('Phase 2C: Web バンドル互換性・サンドボックス検証', ()
           dispose: () => undefined,
         }),
         registerCompletionItemProvider: () => ({ dispose: () => undefined }),
+        registerSignatureHelpProvider: () => ({ dispose: () => undefined }),
         registerHoverProvider: () => ({ dispose: () => undefined }),
+        registerDefinitionProvider: () => ({ dispose: () => undefined }),
+        registerReferenceProvider: () => ({ dispose: () => undefined }),
+        registerDocumentHighlightProvider: () => ({ dispose: () => undefined }),
+        registerRenameProvider: () => ({ dispose: () => undefined }),
+        registerDocumentSymbolProvider: () => ({ dispose: () => undefined }),
+        registerCodeActionsProvider: () => ({ dispose: () => undefined }),
+        registerFoldingRangeProvider: () => ({ dispose: () => undefined }),
         registerDocumentFormattingEditProvider: () => ({ dispose: () => undefined }),
         registerDocumentRangeFormattingEditProvider: () => ({ dispose: () => undefined }),
       },

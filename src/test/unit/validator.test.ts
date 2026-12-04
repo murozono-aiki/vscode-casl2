@@ -159,6 +159,24 @@ describe('validator (IPA FE CASL2 仕様準拠の静的検証)', () => {
     assert.deepEqual(localDiags, []);
   });
 
+  it('ラベルなし行の先頭空白欠如を CASL2-E004 として検出すること', () => {
+    const missingLeadingSpace = [
+      'MAIN    START',
+      'LD      GR1,GR2',
+      'RET',
+      'END',
+    ].join('\n');
+
+    const diags = validateCasl2Document(missingLeadingSpace);
+    const e004Lines = diags.filter((d) => d.code === 'CASL2-E004').map((d) => d.line);
+    assert.deepEqual(e004Lines, [1, 2, 3]);
+
+    // 0列目 START はラベル欠如 (CASL2-E013) のみで CASL2-E004 は出さないこと
+    const col0Start = validateCasl2Document('START\n        RET\n        END');
+    assert.equal(col0Start.some((d) => d.code === 'CASL2-E004'), false);
+    assert.ok(col0Start.some((d) => d.code === 'CASL2-E013'));
+  });
+
   it('数千行規模の検証でも高速に完了すること', () => {
     const lines = ['MAIN    START'];
     for (let i = 0; i < 3000; i += 1) {
