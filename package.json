@@ -62,12 +62,6 @@
         "path": "./syntaxes/casl2.tmLanguage.json"
       }
     ],
-    "snippets": [
-      {
-        "language": "casl2",
-        "path": "./snippets/casl2.json"
-      }
-    ],
     "commands": [
       {
         "command": "casl2.formatDocument",
@@ -121,7 +115,7 @@
         },
         "casl2.alignment.commentColumn": {
           "type": "integer",
-          "default": 28,
+          "default": 32,
           "minimum": 3,
           "description": "注釈部（;）の開始列位置を指定します。"
         },
@@ -165,6 +159,11 @@
           "type": "boolean",
           "default": true,
           "description": "IPA 基本情報技術者試験 CASL2 仕様に基づく構文・ラベル・オペランドのリアルタイム診断（波線警告）を有効にします。"
+        },
+        "casl2.hover.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "CASL2 の命令コード・レジスタ・ラベルへのホバー情報表示を有効にします。"
         }
       }
     },

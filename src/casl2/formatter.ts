@@ -8,7 +8,7 @@ export const DEFAULT_ALIGNMENT_CONFIG: AlignmentConfig = {
   labelColumn: 0,
   opcodeColumn: 8,
   operandColumn: 16,
-  commentColumn: 28,
+  commentColumn: 32,
   minSeparatorSpaces: 1,
   indentStyle: 'spaces',
   tabSize: 8,
@@ -119,7 +119,7 @@ export function normalizeAlignmentConfig(
   // 列開始位置が単調増加 (label < opcode < operand < comment) でない場合はデフォルト列配置へ戻す
   if (!(labelColumn < opcodeColumn && opcodeColumn < operandColumn && operandColumn < commentColumn)) {
     warnings.push(
-      `列開始位置の順序 (label=${labelColumn}, opcode=${opcodeColumn}, operand=${operandColumn}, comment=${commentColumn}) が不正なため、デフォルトの列配置 (0, 8, 16, 28) を使用します。`
+      `列開始位置の順序 (label=${labelColumn}, opcode=${opcodeColumn}, operand=${operandColumn}, comment=${commentColumn}) が不正なため、デフォルトの列配置 (0, 8, 16, 32) を使用します。`
     );
     labelColumn = DEFAULT_ALIGNMENT_CONFIG.labelColumn;
     opcodeColumn = DEFAULT_ALIGNMENT_CONFIG.opcodeColumn;

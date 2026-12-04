@@ -1,5 +1,11 @@
 import * as vscode from 'vscode';
 import { formatCasl2Text } from './casl2/formatter';
+import { getCasl2Hover } from './casl2/hover';
+import {
+  CASL2_SNIPPETS,
+  renderCasl2SnippetBody,
+  renderCasl2SnippetPreview,
+} from './casl2/snippets';
 import { computeShiftTabAlign, computeTabAlign } from './casl2/tabAlignment';
 import { AlignmentConfig } from './casl2/types';
 import { validateCasl2Document } from './casl2/validator';
@@ -142,6 +148,27 @@ function updateDiagnostics(
   collection.set(document.uri, diagnostics);
 }
 
+function syncEditorIndentOptions(
+  editor: vscode.TextEditor | undefined,
+  outputChannel?: vscode.OutputChannel
+): void {
+  if (!editor || editor.document.languageId !== 'casl2') {
+    return;
+  }
+  const config = loadAlignmentConfig(editor.document.uri, outputChannel);
+  const desiredInsertSpaces = config.indentStyle !== 'tabs';
+  if (
+    editor.options.insertSpaces !== desiredInsertSpaces ||
+    editor.options.tabSize !== config.tabSize
+  ) {
+    editor.options = {
+      ...editor.options,
+      insertSpaces: desiredInsertSpaces,
+      tabSize: config.tabSize,
+    };
+  }
+}
+
 /**
  * VS Code 拡張機能の有効化エントリポイント
  */
@@ -153,6 +180,9 @@ export function activate(context: vscode.ExtensionContext): void {
   for (const doc of vscode.workspace.textDocuments) {
     updateDiagnostics(doc, diagnosticCollection);
   }
+  for (const editor of vscode.window.visibleTextEditors) {
+    syncEditorIndentOptions(editor, outputChannel);
+  }
 
   const openListener = vscode.workspace.onDidOpenTextDocument((doc) => {
     updateDiagnostics(doc, diagnosticCollection);
@@ -163,12 +193,72 @@ export function activate(context: vscode.ExtensionContext): void {
   const closeListener = vscode.workspace.onDidCloseTextDocument((doc) => {
     diagnosticCollection.delete(doc.uri);
   });
+  const activeEditorListener = vscode.window.onDidChangeActiveTextEditor((editor) => {
+    syncEditorIndentOptions(editor, outputChannel);
+  });
+  const visibleEditorsListener = vscode.window.onDidChangeVisibleTextEditors((editors) => {
+    for (const editor of editors) {
+      syncEditorIndentOptions(editor, outputChannel);
+    }
+  });
   const configListener = vscode.workspace.onDidChangeConfiguration((event) => {
     if (event.affectsConfiguration('casl2.diagnostics')) {
       for (const doc of vscode.workspace.textDocuments) {
         updateDiagnostics(doc, diagnosticCollection);
       }
     }
+    if (event.affectsConfiguration('casl2.alignment')) {
+      for (const editor of vscode.window.visibleTextEditors) {
+        syncEditorIndentOptions(editor, outputChannel);
+      }
+    }
+  });
+
+  const snippetCompletionProvider = vscode.languages.registerCompletionItemProvider(
+    CASL2_SELECTOR,
+    {
+      provideCompletionItems(document: vscode.TextDocument): vscode.CompletionItem[] {
+        const activeEditor = vscode.window.activeTextEditor;
+        if (activeEditor && activeEditor.document.uri.toString() === document.uri.toString()) {
+          syncEditorIndentOptions(activeEditor, outputChannel);
+        }
+        const config = loadAlignmentConfig(document.uri, outputChannel);
+
+        return CASL2_SNIPPETS.map((spec) => {
+          const item = new vscode.CompletionItem(spec.prefix, vscode.CompletionItemKind.Snippet);
+          item.detail = spec.name;
+          item.insertText = new vscode.SnippetString(renderCasl2SnippetBody(spec, config));
+
+          const docs = new vscode.MarkdownString();
+          docs.appendMarkdown(`${spec.description}\n\n`);
+          docs.appendCodeblock(renderCasl2SnippetPreview(spec, config), 'casl2');
+          item.documentation = docs;
+          return item;
+        });
+      },
+    }
+  );
+
+  const hoverProvider = vscode.languages.registerHoverProvider(CASL2_SELECTOR, {
+    provideHover(document: vscode.TextDocument, position: vscode.Position): vscode.Hover | undefined {
+      const enabled = vscode.workspace
+        .getConfiguration('casl2', document.uri)
+        .get<boolean>('hover.enabled', true);
+      if (!enabled) {
+        return undefined;
+      }
+      const info = getCasl2Hover(document.getText(), position.line, position.character);
+      if (!info) {
+        return undefined;
+      }
+      const range = new vscode.Range(
+        position.line,
+        info.startChar,
+        position.line,
+        info.endChar
+      );
+      return new vscode.Hover(new vscode.MarkdownString(info.markdown), range);
+    },
   });
 
   const docFormatter = vscode.languages.registerDocumentFormattingEditProvider(CASL2_SELECTOR, {
@@ -257,7 +347,11 @@ export function activate(context: vscode.ExtensionContext): void {
     openListener,
     changeListener,
     closeListener,
+    activeEditorListener,
+    visibleEditorsListener,
     configListener,
+    snippetCompletionProvider,
+    hoverProvider,
     docFormatter,
     rangeFormatter,
     formatDocCmd,

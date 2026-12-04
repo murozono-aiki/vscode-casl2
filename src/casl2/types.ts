@@ -13,6 +13,28 @@ export interface InstructionSpec {
   readonly category: InstructionCategory;
   readonly operandMode: InstructionOperandMode;
   readonly descriptionJa: string;
+  readonly syntax: readonly string[];
+  readonly flagsJa: string;
+  readonly notesJa?: string;
+}
+
+/**
+ * 汎用レジスタ定義メタデータ
+ */
+export interface RegisterSpec {
+  readonly name: string;
+  readonly canBeIndex: boolean;
+  readonly savedByRpush: boolean;
+  readonly descriptionJa: string;
+}
+
+/**
+ * ホバー表示用情報
+ */
+export interface Casl2HoverInfo {
+  readonly markdown: string;
+  readonly startChar: number;
+  readonly endChar: number;
 }
 
 /**
