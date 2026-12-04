@@ -1,0 +1,198 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+interface TmPattern {
+  name?: string;
+  match?: string;
+  captures?: Record<string, { name: string }>;
+  include?: string;
+  patterns?: TmPattern[];
+}
+
+interface TmGrammar {
+  scopeName: string;
+  patterns: TmPattern[];
+  repository: Record<string, TmPattern>;
+}
+
+const ROOT_DIR = path.resolve(__dirname, '..', '..', '..');
+
+function collectLeafRules(grammar: TmGrammar): TmPattern[] {
+  const rules: TmPattern[] = [];
+  const visit = (p: TmPattern) => {
+    if (p.include && p.include.startsWith('#')) {
+      const target = grammar.repository[p.include.slice(1)];
+      if (target) {
+        visit(target);
+      }
+      return;
+    }
+    if (p.patterns) {
+      for (const child of p.patterns) {
+        visit(child);
+      }
+    }
+    if (p.match) {
+      rules.push(p);
+    }
+  };
+  for (const p of grammar.patterns) {
+    visit(p);
+  }
+  return rules;
+}
+
+function tokenizeLineWithRules(
+  line: string,
+  rules: TmPattern[]
+): Array<{ text: string; scope: string }> {
+  const tokens: Array<{ text: string; scope: string }> = [];
+  let pos = 0;
+
+  while (pos < line.length) {
+    let bestStart = line.length;
+    let bestText = '';
+    let bestScope = '';
+
+    for (const rule of rules) {
+      if (!rule.match) {
+        continue;
+      }
+      const re = new RegExp(rule.match, 'g');
+      re.lastIndex = pos;
+      const m = re.exec(line);
+      if (!m) {
+        continue;
+      }
+      // ^ アンカーが lastIndex > 0 で誤動作しないよう index === 0 チェックを補強
+      if (rule.match.startsWith('^') && m.index !== 0) {
+        continue;
+      }
+      const hasCapture1 = Boolean(rule.captures?.['1'] && m[1]);
+      const matchStart = hasCapture1 ? line.indexOf(m[1], m.index) : m.index;
+      const matchText = hasCapture1 ? m[1] : m[0];
+      const matchScope = hasCapture1 ? rule.captures!['1'].name : (rule.name ?? '');
+
+      if (matchText.length === 0) {
+        continue;
+      }
+      if (matchStart < bestStart) {
+        bestStart = matchStart;
+        bestText = matchText;
+        bestScope = matchScope;
+      }
+    }
+
+    if (bestStart >= line.length || bestText.length === 0) {
+      break;
+    }
+    tokens.push({ text: bestText, scope: bestScope });
+    pos = bestStart + bestText.length;
+  }
+
+  return tokens;
+}
+
+describe('TextMate 文法・スニペット・マニフェスト検証', () => {
+  it('[正常系-01] TextMate 文法が標準 CASL2 構文要素を正しいスコープに分類し、GR8 をレジスタ扱いしないこと', () => {
+    const grammarPath = path.join(ROOT_DIR, 'syntaxes', 'casl2.tmLanguage.json');
+    const grammar = JSON.parse(fs.readFileSync(grammarPath, 'utf8')) as TmGrammar;
+    assert.equal(grammar.scopeName, 'source.casl2');
+
+    const rules = collectLeafRules(grammar);
+    assert.ok(rules.length >= 10);
+
+    // 全正規表現が有効にコンパイルできること
+    for (const rule of rules) {
+      assert.doesNotThrow(() => new RegExp(rule.match!));
+    }
+
+    const line1 = tokenizeLineWithRules("MAIN    LD      GR1,=#00FF ; 'quoted' comment", rules);
+    assert.deepEqual(
+      line1.map((t) => [t.text, t.scope]),
+      [
+        ['MAIN', 'entity.name.function.label.casl2'],
+        ['LD', 'keyword.mnemonic.casl2'],
+        ['GR1', 'variable.language.register.casl2'],
+        [',', 'punctuation.separator.operand.casl2'],
+        ['=', 'keyword.operator.literal.casl2'],
+        ['#00FF', 'constant.numeric.hex.casl2'],
+        ["; 'quoted' comment", 'comment.line.semicolon.casl2'],
+      ]
+    );
+
+    const line2 = tokenizeLineWithRules("MSG     DC      'IT''S ; OK' ; note", rules);
+    assert.ok(line2.some((t) => t.text === 'DC' && t.scope === 'keyword.control.directive.casl2'));
+    assert.ok(line2.some((t) => t.text === "'IT''S ; OK'" && t.scope === 'string.quoted.single.casl2'));
+    assert.ok(line2.some((t) => t.text === '; note' && t.scope === 'comment.line.semicolon.casl2'));
+
+    const line3 = tokenizeLineWithRules('        CALL    SUB', rules);
+    assert.ok(line3.some((t) => t.text === 'CALL' && t.scope === 'keyword.control.casl2'));
+    assert.ok(line3.some((t) => t.text === 'SUB' && t.scope === 'variable.other.label.casl2'));
+
+    const line4 = tokenizeLineWithRules('        RPUSH', rules);
+    assert.ok(line4.some((t) => t.text === 'RPUSH' && t.scope === 'support.function.macro.casl2'));
+
+    const unclosed = tokenizeLineWithRules("        DC      'ABC", rules);
+    assert.ok(
+      unclosed.some((t) => t.text === "'ABC" && t.scope === 'invalid.illegal.unclosed-string.casl2')
+    );
+
+    const nonStandardReg = tokenizeLineWithRules('        LD      GR8,GR0', rules);
+    const gr8Token = nonStandardReg.find((t) => t.text === 'GR8');
+    assert.notEqual(gr8Token?.scope, 'variable.language.register.casl2');
+    assert.equal(
+      nonStandardReg.find((t) => t.text === 'GR0')?.scope,
+      'variable.language.register.casl2'
+    );
+  });
+
+  it('[正常系-04] スニペット JSON が有効で、主要パターンと Tab ストップを含むこと', () => {
+    const snippetsPath = path.join(ROOT_DIR, 'snippets', 'casl2.json');
+    const snippets = JSON.parse(fs.readFileSync(snippetsPath, 'utf8')) as Record<
+      string,
+      { prefix: string; body: string[]; description: string }
+    >;
+
+    const prefixes = new Set(Object.values(snippets).map((s) => s.prefix));
+    for (const required of ['start', 'sub', 'rpush', 'in', 'out', 'dc', 'ds', 'cmp']) {
+      assert.equal(prefixes.has(required), true, `Missing snippet prefix: ${required}`);
+    }
+
+    for (const [name, entry] of Object.entries(snippets)) {
+      const joined = entry.body.join('\n');
+      assert.ok(
+        /\$\{?[0-9]+/.test(joined),
+        `Snippet "${name}" should define at least one Tab stop`
+      );
+      assert.ok(entry.description.length > 0, `Snippet "${name}" should have description`);
+    }
+  });
+
+  it('language-configuration.json と package.json が仕様どおりの制約を満たすこと', () => {
+    const langCfgPath = path.join(ROOT_DIR, 'language-configuration.json');
+    const langCfg = JSON.parse(fs.readFileSync(langCfgPath, 'utf8')) as {
+      comments: { lineComment: string };
+    };
+    assert.equal(langCfg.comments.lineComment, ';');
+
+    const pkgPath = path.join(ROOT_DIR, 'package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
+      dependencies: Record<string, string>;
+      contributes: {
+        debuggers?: unknown;
+        keybindings: Array<{ command: string; when: string }>;
+      };
+    };
+    assert.deepEqual(pkg.dependencies, {});
+    assert.equal(pkg.contributes.debuggers, undefined);
+
+    const tabKb = pkg.contributes.keybindings.find((k) => k.command === 'casl2.tabAlign');
+    assert.ok(tabKb);
+    assert.ok(tabKb.when.includes('!inSnippetMode'));
+    assert.ok(tabKb.when.includes('!suggestWidgetVisible'));
+    assert.ok(tabKb.when.includes('!editorTabMovesFocus'));
+  });
+});
