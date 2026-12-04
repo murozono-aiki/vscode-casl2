@@ -1,7 +1,7 @@
-# vscode-casl2
+# vscode-casl2 (CASL2 Language Support)
 
 IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visual Studio Code 拡張機能です。  
-`.cas` / `.casl` / `.casl2` ファイルに対して、シンタックスハイライト、定型スニペット、Tab / Shift+Tab による列位置揃え、およびドキュメント／選択範囲の整形機能を提供します。
+`.cas` / `.casl` / `.casl2` ファイルに対して、シンタックスハイライト、定型スニペット、Tab / Shift+Tab による列位置揃え、ドキュメント／選択範囲の整形、およびリアルタイム構文診断（赤・黄の波線警告）を提供します。
 
 ---
 
@@ -24,6 +24,9 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
    - スペースとタブが混在した行を設定ルールに従って整列
    - 文字列リテラル（`'...'`、`''` エスケープを含む）や注釈（`;` 以降）の内容は改変せずに保護
    - 未閉じ文字リテラルなど解釈不能な行は破壊せずスキップし、出力チャネル `CASL2` に警告を記録
+6. **リアルタイム構文・仕様診断（赤・黄の波線表示）**
+   - ラベル規則（先頭英大文字、1〜8文字の英大文字・数字、予約語 `GR0`〜`GR7` 禁止、重複定義、`START`/`END` ラベル規則）を検証
+   - 未定義命令（`JMP` の誤用時は `JUMP` を案内）、小文字命令・レジスタ、`GR8` 使用、`GR0` の指標レジスタ指定、オペランド数・定数・リテラル形式、`START`/`END` 対応関係をリアルタイムで診断し波線表示（`casl2.diagnostics.enabled` で切替可能）
 
 ---
 
@@ -65,12 +68,13 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
 | `casl2.alignment.labelColumn` | `integer` | `0` | ラベル部の開始列位置（0始まり） |
 | `casl2.alignment.opcodeColumn` | `integer` | `8` | 命令コード部の開始列位置 |
 | `casl2.alignment.operandColumn` | `integer` | `16` | オペランド部の開始列位置 |
-| `casl2.alignment.commentColumn` | `integer` | `32` | 注釈部（`;`）の開始列位置 |
+| `casl2.alignment.commentColumn` | `integer` | `28` | 注釈部（`;`）の開始列位置 |
 | `casl2.alignment.minSeparatorSpaces` | `integer` | `1` | 列位置超過時の最小区切り空白数 |
 | `casl2.alignment.indentStyle` | `"spaces" \| "tabs"` | `"spaces"` | 列揃えに使う文字種別 |
 | `casl2.alignment.tabSize` | `integer` | `8` | 列幅計算・タブ整形時のタブ幅 |
 | `casl2.alignment.preserveCommentOnlyLines` | `boolean` | `true` | `;` で始まる注釈のみ行の先頭インデント保持有無 |
 | `casl2.tabAlignment.enabled` | `boolean` | `true` | Tab / Shift+Tab 列揃え支援の有効／無効 |
+| `casl2.diagnostics.enabled` | `boolean` | `true` | IPA FE CASL2 仕様に基づくリアルタイム構文診断（波線表示）の有効／無効 |
 
 > [!NOTE]
 > 不正な数値（負数・0）や列順序が逆転した設定値が指定された場合、拡張機能は安全なデフォルト値へ自動的にフォールバックし、出力チャネル `CASL2` に警告を記録します。

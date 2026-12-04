@@ -7,8 +7,18 @@
 
 ## [Unreleased]
 
-### 変更予定 / 作業中
-- 
+### 追加・変更内容
+- IPA 基本情報技術者試験（FE）CASL2 仕様に基づくリアルタイム構文・ラベル・オペランド静的診断機能（`src/casl2/validator.ts`、設定 `casl2.diagnostics.enabled`）の実装
+- `casl2.alignment.commentColumn` の既定値を `32` から `28` に変更し、0オペランド命令（`RET`, `NOP`, `END`, `RPUSH`, `RPOP`）直後の `Tab` で注釈列へ直接移動するよう改善
+- Marketplace 向けメタデータ（`displayName: "CASL2 Language Support"`, `icon: "images/icon.png"`, `galleryBanner` ダークテーマ, `homepage`/`bugs`, ルート `CHANGELOG.md`）の整備
+
+#### ADR-005: 注釈列既定値28・0オペランド命令Tab挙動・リアルタイム診断とMarketplace公開準備
+- **背景**: 実用上の横幅を抑えるため注釈列既定値の見直し（`28`）、オペランドを持たない命令での不要な2回Tabの解消、および試験仕様違反（ラベル規則・`GR8`・`GR0`指標レジスタ・オペランド誤り等）の即時フィードバックが求められた。また、Marketplace公開を見据えたアイコン・メタデータ整備が必要となった。
+- **決定**:
+  1. `commentColumn` 既定値を `28` とし、`InstructionSpec.operandMode` により `none`（`RET`, `NOP`, `END`, `RPUSH`, `RPOP`）の直後は1回の `Tab` で `commentColumn` へ直接揃える（`Shift+Tab` も対称に命令末尾へ戻る）。
+  2. 純粋検証モジュール `src/casl2/validator.ts` を追加し、`vscode.DiagnosticCollection` を通じて赤・黄の波線で即時警告する（実行エンジンは持たない MVP 制約を維持）。
+  3. 拡張機能アイコン（`images/icon.png`）、`galleryBanner`（dark）、ルート `CHANGELOG.md`、`displayName` を整備し、バージョンは公開時まで `0.1.0` を維持する。
+- **影響・利点**: CASL2 記述時のタイピング効率と試験仕様への適合精度が向上し、公開準備が整う。
 
 ---
 
