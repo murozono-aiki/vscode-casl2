@@ -1,4 +1,7 @@
 import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 suite('CASL2 VS Code Extension Integration Tests', () => {
@@ -288,6 +291,87 @@ suite('CASL2 VS Code Extension Integration Tests', () => {
       assert.equal(vscode.languages.getDiagnostics(multiDoc.uri).length, 0);
     } finally {
       await cfg.update('assembler.labelScope', undefined, vscode.ConfigurationTarget.Global);
+    }
+  });
+
+  test('Phase 2B DAP デバッガを起動して停止・ステップ・終了できること', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'casl2-dap-'));
+    const casPath = path.join(tmpDir, 'sample.cas');
+    fs.writeFileSync(
+      casPath,
+      [
+        'MAIN    START',
+        '        LAD     GR1,42',
+        '        OUT     MSG,LEN',
+        '        RET',
+        'MSG     DC      \'HELLO\'',
+        'LEN     DC      5',
+        '        END',
+      ].join('\n'),
+      'utf8'
+    );
+
+    try {
+      let startedSession: vscode.DebugSession | undefined;
+      const startSub = vscode.debug.onDidStartDebugSession((s) => {
+        if (s.type === 'casl2') {
+          startedSession = s;
+        }
+      });
+
+      const terminatedPromise = new Promise<string>((resolve) => {
+        const sub = vscode.debug.onDidTerminateDebugSession((s) => {
+          if (s.type === 'casl2') {
+            sub.dispose();
+            resolve(s.id);
+          }
+        });
+      });
+
+      const started = await vscode.debug.startDebugging(
+        undefined,
+        {
+          type: 'casl2',
+          request: 'launch',
+          name: 'Integration Test Debug',
+          program: casPath,
+          stopOnEntry: true,
+        },
+        { suppressSaveBeforeStart: true }
+      );
+      startSub.dispose();
+      assert.equal(started, true);
+
+      const session = startedSession ?? vscode.debug.activeDebugSession;
+      assert.ok(session, 'アクティブなデバッグセッションが取得できませんでした');
+      assert.equal(session.type, 'casl2');
+
+      const stackResp = (await session.customRequest('stackTrace', {
+        threadId: 1,
+      })) as { stackFrames: Array<{ id: number; name: string; line: number }> };
+      assert.ok(stackResp.stackFrames.length >= 1);
+      assert.equal(stackResp.stackFrames[0].line, 2);
+
+      const varsResp = (await session.customRequest('variables', {
+        variablesReference: 1,
+      })) as { variables: Array<{ name: string; value: string }> };
+      const frVar = varsResp.variables.find((v) => v.name === 'FR');
+      assert.ok(frVar && frVar.value.includes('<OSZ>'));
+
+      await session.customRequest('continue', { threadId: 1 });
+      const terminatedId = await terminatedPromise;
+      assert.equal(terminatedId, session.id);
+    } finally {
+      try {
+        fs.rmSync(tmpDir, {
+          recursive: true,
+          force: true,
+          maxRetries: 5,
+          retryDelay: 50,
+        });
+      } catch {
+        // Windows 環境で File Watcher が一時ディレクトリを短時間ロックする場合がある
+      }
     }
   });
 });

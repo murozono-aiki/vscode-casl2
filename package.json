@@ -90,8 +90,90 @@
         "icon": "$(terminal)"
       },
       {
+        "command": "casl2.debug",
+        "title": "CASL2: COMET2 でデバッグ",
+        "icon": "$(debug-alt)"
+      },
+      {
         "command": "casl2.assembleListing",
         "title": "CASL2: アセンブル詳細リストを表示"
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "casl2"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "casl2",
+        "label": "COMET2 Debugger",
+        "languages": [
+          "casl2"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "デバッグ対象の CASL2 ソースファイルの絶対パス。",
+                "default": "${file}"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "開始命令（プログラム先頭または START オペランド番地）で自動停止するかどうか。",
+                "default": true
+              },
+              "labelScope": {
+                "type": "string",
+                "enum": [
+                  "global",
+                  "local"
+                ],
+                "description": "デバッグ時のアセンブルにおけるラベルスコープ（未指定時は拡張機能設定を使用）。"
+              },
+              "uninitializedFill": {
+                "type": "string",
+                "enum": [
+                  "zero",
+                  "ones",
+                  "random"
+                ],
+                "description": "未指定の汎用レジスタ・フラグ・DS 領域の初期値（未指定時は拡張機能設定を使用）。"
+              },
+              "maxSteps": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "連続実行時の無限ループ防止用最大ステップ数（未指定時は拡張機能設定を使用）。"
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "casl2",
+            "request": "launch",
+            "name": "CASL2: COMET2 デバッグ",
+            "program": "${file}",
+            "stopOnEntry": true
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "CASL2: COMET2 デバッグ起動",
+            "description": "現在開いている CASL2 ファイルを COMET2 デバッガで起動する構成を追加します。",
+            "body": {
+              "type": "casl2",
+              "request": "launch",
+              "name": "${2:CASL2: COMET2 デバッグ}",
+              "program": "^\"\\${file}\"",
+              "stopOnEntry": true
+            }
+          }
+        ]
       }
     ],
     "menus": {
@@ -105,6 +187,11 @@
           "command": "casl2.runInteractive",
           "when": "resourceLangId == casl2",
           "group": "navigation@2"
+        },
+        {
+          "command": "casl2.debug",
+          "when": "resourceLangId == casl2",
+          "group": "navigation@3"
         }
       ]
     },
@@ -206,6 +293,13 @@
           "default": 100000,
           "minimum": 1,
           "description": "連続実行（r / run）時の無限ループ防止用最大ステップ数を指定します。"
+        },
+        "casl2.comet2.dumpLines": {
+          "type": "integer",
+          "default": 16,
+          "minimum": 1,
+          "maximum": 1024,
+          "description": "対話型シミュレータの du / st コマンドで語数省略時に表示する既定の行数（1行8語、既定 16行 = 128語）を指定します。"
         }
       }
     },

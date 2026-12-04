@@ -12,6 +12,7 @@ export interface Comet2RuntimeConfig {
   readonly labelScope: LabelScope;
   readonly uninitializedFill: UninitializedFill;
   readonly maxSteps: number;
+  readonly dumpLines: number;
 }
 
 /**
@@ -89,5 +90,20 @@ export function loadComet2Config(
     );
   }
 
-  return { labelScope, uninitializedFill, maxSteps };
+  const rawDumpLines = cfg.get<number>('comet2.dumpLines');
+  let dumpLines = 16;
+  if (
+    typeof rawDumpLines === 'number' &&
+    Number.isInteger(rawDumpLines) &&
+    rawDumpLines >= 1 &&
+    rawDumpLines <= 1024
+  ) {
+    dumpLines = rawDumpLines;
+  } else if (rawDumpLines !== undefined && outputChannel) {
+    outputChannel.appendLine(
+      `[設定警告] casl2.comet2.dumpLines の値 (${String(rawDumpLines)}) が不正なため、16 を使用します。`
+    );
+  }
+
+  return { labelScope, uninitializedFill, maxSteps, dumpLines };
 }

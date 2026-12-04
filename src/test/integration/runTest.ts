@@ -12,7 +12,7 @@ async function main(): Promise<void> {
     await runTests({
       extensionDevelopmentPath,
       extensionTestsPath,
-      launchArgs: ['--disable-extensions'],
+      launchArgs: ['--disable-extensions', '--disable-workspace-trust'],
     });
   } catch (err) {
     console.error('VS Code 結合テストの起動に失敗しました:', err);

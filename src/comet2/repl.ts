@@ -8,16 +8,27 @@ export interface ReplCommandResult {
   readonly shouldQuit: boolean;
 }
 
+export interface ReplOptions {
+  readonly defaultDumpLines?: number;
+}
+
 /**
  * https://naokikitamura.github.io/FCO/2026/casl2.html 準拠の対話型 COMET2 コマンド処理
  */
 export class Comet2Repl {
   private readonly symbolMap = new Map<string, number>();
+  private readonly defaultDumpWords: number;
 
   constructor(
     public readonly vm: Comet2VM,
-    program?: AssembledProgram
+    program?: AssembledProgram,
+    options?: ReplOptions
   ) {
+    const rawLines = options?.defaultDumpLines;
+    const dumpLines =
+      rawLines !== undefined && Number.isInteger(rawLines) && rawLines >= 1 ? rawLines : 16;
+    this.defaultDumpWords = dumpLines * 8;
+
     if (program) {
       for (const sym of program.symbols) {
         if (!this.symbolMap.has(sym.name)) {
@@ -25,6 +36,25 @@ export class Comet2Repl {
         }
       }
     }
+  }
+
+  private resolveWordCount(token: string): number | null {
+    const trimmed = token.trim();
+    if (!trimmed) {
+      return null;
+    }
+    let count: number | null = null;
+    if (/^[0-9]+$/.test(trimmed)) {
+      count = Number.parseInt(trimmed, 10);
+    } else if (/^#[0-9A-Fa-f]{1,4}$/.test(trimmed)) {
+      count = Number.parseInt(trimmed.slice(1), 16);
+    } else if (/^0x[0-9A-Fa-f]{1,4}$/i.test(trimmed)) {
+      count = Number.parseInt(trimmed.slice(2), 16);
+    }
+    if (count === null || !Number.isInteger(count) || count < 1 || count > 65536) {
+      return null;
+    }
+    return count;
   }
 
   public resolveAddress(token: string): number | null {
@@ -185,6 +215,12 @@ export class Comet2Repl {
 
       case 'du':
       case 'dump': {
+        if (args.length > 2) {
+          return {
+            outputLines: ['使い方: du [アドレスまたはラベル [語数]] （例: du #0010 128）'],
+            shouldQuit: false,
+          };
+        }
         const addr = args.length >= 1 ? this.resolveAddress(args[0]) : this.vm.pr;
         if (addr === null) {
           return {
@@ -192,12 +228,41 @@ export class Comet2Repl {
             shouldQuit: false,
           };
         }
-        return { outputLines: this.vm.formatMemoryDump(addr, 128), shouldQuit: false };
+        let wordCount = this.defaultDumpWords;
+        if (args.length === 2) {
+          const parsedCount = this.resolveWordCount(args[1]);
+          if (parsedCount === null) {
+            return {
+              outputLines: [`語数 "${args[1]}" が不正です（1〜65536 の整数を指定してください）。`],
+              shouldQuit: false,
+            };
+          }
+          wordCount = parsedCount;
+        }
+        return { outputLines: this.vm.formatMemoryDump(addr, wordCount), shouldQuit: false };
       }
 
       case 'st':
-      case 'stack':
-        return { outputLines: this.vm.formatMemoryDump(this.vm.sp, 128), shouldQuit: false };
+      case 'stack': {
+        if (args.length > 1) {
+          return {
+            outputLines: ['使い方: st [語数] （例: st 64）'],
+            shouldQuit: false,
+          };
+        }
+        let wordCount = this.defaultDumpWords;
+        if (args.length === 1) {
+          const parsedCount = this.resolveWordCount(args[0]);
+          if (parsedCount === null) {
+            return {
+              outputLines: [`語数 "${args[0]}" が不正です（1〜65536 の整数を指定してください）。`],
+              shouldQuit: false,
+            };
+          }
+          wordCount = parsedCount;
+        }
+        return { outputLines: this.vm.formatMemoryDump(this.vm.sp, wordCount), shouldQuit: false };
+      }
 
       case 'j':
       case 'jump': {
@@ -267,8 +332,8 @@ export class Comet2Repl {
             '  i  (info)             ブレークポイント一覧表示',
             '  d  (delete) [ID]      ブレークポイント削除（省略時は全削除）',
             '  p  (print)            PR / SP / FR / GR0〜GR7 を表示',
-            '  du (dump) [ADDR]      指定番地（省略時は PR）から 128 語ダンプ',
-            '  st (stack)            SP から 128 語スタックダンプ',
+            '  du (dump) [ADDR [N]]  指定番地（省略時は PR）から N 語（省略時は規定値）ダンプ',
+            '  st (stack) [N]        SP から N 語（省略時は規定値）スタックダンプ',
             '  j  (jump) <ADDR>      PR を指定番地へ変更',
             '  m  (memory) <A> <V>   番地 A の内容を値 V に書換え',
             '  di (disasm) [ADDR]    指定番地（省略時は PR）から 32 語逆アセンブル',

@@ -570,7 +570,7 @@ export class Comet2VM {
 
     const lines: string[] = [
       `PR  #${formatHex4(this.pr)} [ ${dis.text.padEnd(20, ' ')} ]`,
-      `SP  #${formatHex4(this.sp)}(${String(toSigned16(this.sp)).padStart(6, ' ')})  FR  ${frBits}  (${String(frVal).padStart(5, ' ')})`,
+      `SP  #${formatHex4(this.sp)}(${String(toSigned16(this.sp)).padStart(6, ' ')})  FR  ${frBits}  (${String(frVal).padStart(5, ' ')}) <OSZ>`,
       `${fmtReg('GR0', this.gr[0])}  ${fmtReg('GR1', this.gr[1])}  ${fmtReg('GR2', this.gr[2])}  ${fmtReg('GR3', this.gr[3])}`,
       `${fmtReg('GR4', this.gr[4])}  ${fmtReg('GR5', this.gr[5])}  ${fmtReg('GR6', this.gr[6])}  ${fmtReg('GR7', this.gr[7])}`,
     ];
@@ -578,7 +578,7 @@ export class Comet2VM {
   }
 
   /**
-   * FCO `du` / `st` 準拠の 128 語メモリダンプ文字列を生成する。
+   * FCO `du` / `st` 準拠のメモリダンプ文字列を生成する（1行8語）。
    */
   public formatMemoryDump(startAddress: number, wordCount = 128): string[] {
     const lines: string[] = [];
@@ -596,7 +596,7 @@ export class Comet2VM {
         asciiPart += decodeJisX0201Byte(val & 0xff, '.');
       }
 
-      lines.push(`${formatHex4(rowAddr)}: ${hexParts.join(' ')}  ${asciiPart}`);
+      lines.push(`${formatHex4(rowAddr)}: ${hexParts.join(' ').padEnd(39, ' ')}  ${asciiPart}`);
     }
 
     return lines;

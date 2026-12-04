@@ -200,6 +200,7 @@ export function assembleCasl2(
     listing: [],
     symbols: [],
     addressToLine: new Map(),
+    executableLineToAddress: new Map(),
     errors,
   });
 
@@ -369,6 +370,7 @@ export function assembleCasl2(
   const initializedMask = new Uint8Array(totalSize);
   const listing: ListingEntry[] = [];
   const addressToLine = new Map<number, number>();
+  const executableLineToAddress = new Map<number, number>();
   let entryAddress = loadAddress;
   let firstEntryResolved = false;
 
@@ -520,6 +522,9 @@ export function assembleCasl2(
       }
     }
 
+    if (opcode !== 'DC' && !executableLineToAddress.has(line)) {
+      executableLineToAddress.set(line, address);
+    }
     for (let k = 0; k < emitted.length; k += 1) {
       writeWord(address + k, emitted[k], line);
     }
@@ -538,6 +543,7 @@ export function assembleCasl2(
     listing,
     symbols,
     addressToLine,
+    executableLineToAddress,
     errors: [],
   };
 }

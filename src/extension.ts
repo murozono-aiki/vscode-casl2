@@ -13,6 +13,10 @@ import { validateCasl2Document } from './casl2/validator';
 import { assembleCasl2, formatAssembleListing } from './comet2/assembler';
 import { Comet2Pseudoterminal, Comet2TerminalMode } from './comet2Terminal';
 import { loadAlignmentConfig, loadComet2Config, loadLabelScope } from './config';
+import {
+  Casl2DebugAdapterDescriptorFactory,
+  Casl2DebugConfigurationProvider,
+} from './debugAdapter';
 import { MESSAGES } from './messages';
 
 const CASL2_SELECTOR: vscode.DocumentSelector = { language: 'casl2' };
@@ -357,6 +361,7 @@ export function activate(context: vscode.ExtensionContext): void {
       mode,
       uninitializedFill: cometCfg.uninitializedFill,
       maxSteps: cometCfg.maxSteps,
+      dumpLines: cometCfg.dumpLines,
     });
     const terminal = vscode.window.createTerminal({
       name: mode === 'run' ? `COMET2: ${fileName}` : `COMET2 (comet>): ${fileName}`,
@@ -371,6 +376,45 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const runInteractiveCmd = vscode.commands.registerCommand('casl2.runInteractive', () => {
     launchComet2Terminal('interactive');
+  });
+
+  const debugConfigProvider = vscode.debug.registerDebugConfigurationProvider(
+    'casl2',
+    new Casl2DebugConfigurationProvider(outputChannel)
+  );
+  const debugAdapterFactory = vscode.debug.registerDebugAdapterDescriptorFactory(
+    'casl2',
+    new Casl2DebugAdapterDescriptorFactory()
+  );
+
+  const debugCmd = vscode.commands.registerCommand('casl2.debug', async () => {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.languageId !== 'casl2') {
+      void vscode.window.showInformationMessage(MESSAGES.noActiveCasl2Editor);
+      return;
+    }
+
+    const folder = vscode.workspace.getWorkspaceFolder(editor.document.uri);
+    const cometCfg = loadComet2Config(editor.document.uri, outputChannel);
+    const programPath = editor.document.isUntitled
+      ? editor.document.uri.toString()
+      : editor.document.fileName;
+
+    await vscode.debug.startDebugging(
+      folder,
+      {
+        type: 'casl2',
+        request: 'launch',
+        name: `CASL2: ${path.basename(programPath)}`,
+        program: programPath,
+        stopOnEntry: true,
+        labelScope: cometCfg.labelScope,
+        uninitializedFill: cometCfg.uninitializedFill,
+        maxSteps: cometCfg.maxSteps,
+        dumpLines: cometCfg.dumpLines,
+      },
+      { suppressSaveBeforeStart: true }
+    );
   });
 
   const assembleListingCmd = vscode.commands.registerCommand('casl2.assembleListing', async () => {
@@ -421,6 +465,9 @@ export function activate(context: vscode.ExtensionContext): void {
     shiftTabAlignCmd,
     runCmd,
     runInteractiveCmd,
+    debugCmd,
+    debugConfigProvider,
+    debugAdapterFactory,
     assembleListingCmd
   );
 }

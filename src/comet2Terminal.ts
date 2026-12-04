@@ -12,6 +12,7 @@ export interface Comet2TerminalOptions {
   readonly mode: Comet2TerminalMode;
   readonly uninitializedFill: UninitializedFill;
   readonly maxSteps: number;
+  readonly dumpLines?: number;
 }
 
 function isFullWidth(ch: string): boolean {
@@ -178,7 +179,9 @@ export class Comet2Pseudoterminal implements vscode.Pseudoterminal {
     }
 
     // 対話型モード (comet>)
-    const repl = new Comet2Repl(vm, this.options.program);
+    const repl = new Comet2Repl(vm, this.options.program, {
+      defaultDumpLines: this.options.dumpLines,
+    });
     this.writeLine(`COMET2 対話型シミュレータ (${this.options.fileName})`);
     this.writeLine('"h" でコマンド一覧、"r" で連続実行、"s" でステップ実行、"q" で終了します。');
     for (const line of vm.formatRegisters()) {

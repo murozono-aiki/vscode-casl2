@@ -29,6 +29,7 @@ export interface AssembledProgram {
   readonly listing: readonly ListingEntry[];
   readonly symbols: readonly SymbolEntry[];
   readonly addressToLine: ReadonlyMap<number, number>;
+  readonly executableLineToAddress: ReadonlyMap<number, number>;
   readonly errors: readonly AssembleError[];
 }
 

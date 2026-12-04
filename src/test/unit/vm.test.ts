@@ -164,4 +164,33 @@ describe('Comet2VM (IPA COMET II 仮想マシン)', () => {
     assert.equal(reason, 'maxSteps');
     assert.equal(vm.stepCount, 50);
   });
+
+  it('formatRegisters が FR に <OSZ> 表記を付与し、部分行のダンプ列が整列されること', async () => {
+    const src = [
+      'MAIN    START',
+      '        LAD     GR1,-1',
+      '        RET',
+      '        END',
+    ].join('\n');
+    const prog = assembleCasl2(src);
+    const vm = new Comet2VM(prog);
+    const { io } = createBufferIO();
+
+    vm.fr = { of: 1, sf: 0, zf: 1 };
+
+    const regLines = vm.formatRegisters();
+    const frLine = regLines.find((l) => l.includes('FR'));
+    assert.ok(frLine);
+    assert.ok(frLine.includes('FR  101  (    5) <OSZ>'), `Got: ${frLine}`);
+
+    const partialDump = vm.formatMemoryDump(0x0000, 10);
+    assert.equal(partialDump.length, 2);
+    // 1行目 (8語) と 2行目 (2語) の ASCII 列開始位置 (index 45) が揃うこと
+    assert.equal(partialDump[0].length, 55);
+    assert.equal(partialDump[1].slice(0, 6), '0008: ');
+    assert.equal(partialDump[1].slice(45, 47), '  ');
+    assert.equal(partialDump[1].length, 49);
+
+    await vm.run(io);
+  });
 });

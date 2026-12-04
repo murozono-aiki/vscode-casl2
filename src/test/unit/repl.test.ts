@@ -63,9 +63,33 @@ describe('Comet2Repl (FCO 準拠対話コマンド)', () => {
 
     const p = await repl.executeCommand('p', io);
     assert.ok(p.outputLines.some((l) => l.startsWith('GR0')));
+    assert.ok(p.outputLines.some((l) => l.includes('<OSZ>')));
+
+    const duDefault = await repl.executeCommand('du', io);
+    assert.equal(duDefault.outputLines.length, 16);
+
+    const duExplicit = await repl.executeCommand('du #0010 10', io);
+    assert.equal(duExplicit.outputLines.length, 2);
+    assert.ok(duExplicit.outputLines[0].startsWith('0010:'));
+
+    const du128 = await repl.executeCommand('du #0010 128', io);
+    assert.equal(du128.outputLines.length, 16);
+
+    const st64 = await repl.executeCommand('st 64', io);
+    assert.equal(st64.outputLines.length, 8);
+
+    const badDu = await repl.executeCommand('du #0010 abc', io);
+    assert.ok(badDu.outputLines[0].includes('語数'));
+
+    const customRepl = new Comet2Repl(vm, prog, { defaultDumpLines: 4 });
+    const duCustom = await customRepl.executeCommand('du #0000', io);
+    assert.equal(duCustom.outputLines.length, 4);
+    const stCustom = await customRepl.executeCommand('st', io);
+    assert.equal(stCustom.outputLines.length, 4);
 
     const h = await repl.executeCommand('h', io);
     assert.ok(h.outputLines.some((l) => l.includes('disasm')));
+    assert.ok(h.outputLines.some((l) => l.includes('du (dump) [ADDR [N]]')));
 
     const q = await repl.executeCommand('q', io);
     assert.equal(q.shouldQuit, true);
