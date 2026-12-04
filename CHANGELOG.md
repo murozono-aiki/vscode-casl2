@@ -13,6 +13,8 @@
 - Phase 2B: VS Code インライン Debug Adapter Protocol (DAP) デバッガ（デバッグ構成タイプ `casl2`、コマンド `casl2.debug`、ブレークポイント設定・スナップ、`F5`/`next`/`stepIn`/`stepOut`/`continue`/`pause`、マクロ命令の 1 行単位ステップ、`CALL`/`RET` コールスタック、レジスタ・ラベル・スタックの参照・編集、ホバー／REPL 評価、メモリ読み書き、`IN`/`OUT` 入出力）を追加
 - タブインデント主体の CASL2 ファイルを開いた際に初回表示で自動的かつ非破壊に「タブ使用・タブ幅 8（`[casl2]` 既定値）」を設定する機能を追加
 - Phase 2C: Web 版 VS Code（`vscode.dev`）対応のブラウザバンドル（`dist/web/extension.js`）および `virtualWorkspaces` / `untrustedWorkspaces` 宣言を追加し、ランタイムから Node.js 固有 API 依存を完全排除
+- IPA 仕様に基づくラベルなし命令の先頭空白必須チェック（`CASL2-E004`）を追加
+- IDE 言語支援機能を大幅拡充：文脈依存入力補完（全36命令・汎用レジスタ・可視ラベル）、シグネチャヘルプ（`Tab`/空白/`,` 連動）、定義へ移動、すべての参照の検索、ドキュメントハイライト、安全なシンボル名前変更、シンボル一覧アウトライン（`START`〜`END` 階層）、クイックフィックス（Code Action）、折りたたみ範囲を追加
 
 ## [1.0.0] - 2026-12-04
 

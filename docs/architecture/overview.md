@@ -15,8 +15,8 @@
   - TextMate 文法によるシンタックスハイライト
   - FE CASL2 仕様に基づく動的コードスニペット（VS Code「インデントの選択」に連動してスペース／タブ切替）
   - Tab / Shift+Tab による列位置揃えおよび整形コマンド / フォーマッタ
-  - IPA FE CASL2 仕様に基づくリアルタイム構文・ラベル・オペランド診断（`DiagnosticCollection`）
-  - 命令コード・汎用レジスタ・定義済みラベルのホバー情報表示（`HoverProvider`）
+  - IPA FE CASL2 仕様に基づくリアルタイム構文・ラベル・先頭空白・オペランド診断（`DiagnosticCollection`）とクイックフィックス（`CodeActionProvider`）
+  - 文脈依存入力補完（命令・汎用レジスタ・ラベル）、シグネチャヘルプ（`Tab`/空白/`,` 連動）、ホバー情報表示、定義へ移動、全参照検索、ハイライト、名前変更、シンボル一覧、折りたたみ範囲
   - Phase 2A: 純粋 TypeScript 製 2 パスアセンブラ・COMET2 仮想マシン・対話型シミュレータ（`comet>`）およびアセンブル詳細リスト表示
   - Phase 2B: VS Code DAP（Debug Adapter Protocol）統合（ブレークポイント、ステップ実行、コールスタック、変数／メモリビューア、Debug Console REPL）
   - Phase 2C: Web 版 VS Code（`vscode.dev` / 仮想ワークスペース・Restricted Mode）対応ブラウザバンドル（`dist/web/extension.js`）およびタブインデントファイル開時のタブ幅 8 自動適用
@@ -45,7 +45,7 @@ graph TD
     Manifest["拡張機能マニフェスト / 宣言的定義<br/>package.json / language-configuration.json<br/>syntaxes/casl2.tmLanguage.json / snippets/casl2.json"]
     VSCodeHost["VS Code エディタ / コマンド / 設定UI"]
     Adapter["VS Code アダプタ層<br/>src/extension.ts / src/config.ts / src/messages.ts<br/>src/comet2Terminal.ts / src/debugAdapter.ts"]
-    Domain["純粋ドメインロジック層 (VS Code 非依存)<br/>src/casl2/* (整形・Tab・検証・スニペット・ホバー)<br/>src/comet2/* (アセンブラ・VM・逆アセンブラ・REPL・DAPセッション)"]
+    Domain["純粋ドメインロジック層 (VS Code 非依存)<br/>src/casl2/* (整形・Tab・検証・補完・シグネチャ・シンボル・QuickFix)<br/>src/comet2/* (アセンブラ・VM・逆アセンブラ・REPL・DAPセッション)"]
 
     VSCodeHost --> Manifest
     VSCodeHost --> Adapter
@@ -54,4 +54,4 @@ graph TD
 
 - **宣言的定義層**: VS Code が拡張機能起動前または言語アクティブ化時に読み込む言語定義・TextMate 文法・スニペット・設定スキーマ・キーバインド。
 - **VS Code アダプタ層 (`src/extension.ts`, `src/config.ts`, `src/messages.ts`)**: `vscode` API（`TextEditor`, `TextEdit`, `OutputChannel`, `workspace.getConfiguration`）との橋渡し、日本語メッセージ管理、コンテキスト制御を担当する薄い層。
-- **純粋ドメインロジック層 (`src/casl2/*`)**: `vscode` API を一切 import しない純粋関数群。FE CASL2 命令テーブル、行パーサ、整形エンジン、Tab/Shift+Tab 列位置計算、静的構文診断（`validator.ts`）、動的スニペット生成（`snippets.ts`）、ホバー解説生成（`hover.ts`）を担い、単体テストで直接検証可能とする。
+- **純粋ドメインロジック層 (`src/casl2/*`)**: `vscode` API を一切 import しない純粋関数群。FE CASL2 命令テーブル、行パーサ、整形エンジン、Tab/Shift+Tab 列位置計算、静的構文診断（`validator.ts`）、動的スニペット生成（`snippets.ts`）、文脈補完（`completion.ts`）、シグネチャヘルプ（`signatureHelp.ts`）、シンボルインデックス・定義／参照／リネーム／折りたたみ（`symbols.ts`）、クイックフィックス（`codeActions.ts`）、ホバー解説生成（`hover.ts`）を担い、単体テストで直接検証可能とする。

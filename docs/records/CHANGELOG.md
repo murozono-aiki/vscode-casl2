@@ -7,6 +7,19 @@
 
 ## [Unreleased]
 
+### 追加・変更内容 (IDE 言語支援拡充・CASL2-E004)
+- ラベル省略行の先頭空白欠如エラー `CASL2-E004` の追加（`src/casl2/validator.ts`）
+- 純粋シンボル・折りたたみ解析モジュール `src/casl2/symbols.ts` の実装（`labelScope` 対応の定義移動・全参照検索・read/write ハイライト・安全な名前変更・階層アウトライン・折りたたみ、および `hover.ts` の `labelScope` 連動）
+- 文脈依存入力補完 `src/casl2/completion.ts`・シグネチャヘルプ `src/casl2/signatureHelp.ts`（`Tab`/空白/`,` 連動）・クイックフィックス `src/casl2/codeActions.ts` の実装と `src/extension.ts` への統合
+
+#### ADR-011: IDE 言語支援機能拡充およびラベル省略行の先頭空白検証
+- **背景**: IPA 基本情報技術者試験 CASL2 仕様ではラベルを省略した命令コードの前に空白が必須であるが、従来の `lineParser.ts` がフォーマット救済のため 0 列目の既知命令を受け入れていた関係で、`validator.ts` がエラーを出さずに通過していた。また、補完（命令・汎用レジスタ・ラベル）、シグネチャヘルプ（`Tab`/空白での表示）、定義移動・全参照検索・ハイライト・名前変更・シンボル一覧・クイックフィックス・折りたたみのフル機能が求められた。
+- **決定**:
+  1. `lineParser.ts` の 0 列目既知命令救済はフォーマッタ・Tab 揃えのため維持しつつ、`validator.ts` で `!tokens.label && tokens.leadingWhitespace.length === 0 && spec.mnemonic !== 'START'` を `CASL2-E004` エラーとして明示検出し、同時に先頭空白を補うクイックフィックス（`codeActions.ts`）を提供する。
+  2. `src/casl2/` 配下に `vscode` 非依存の純粋モジュールとして `symbols.ts`・`completion.ts`・`signatureHelp.ts`・`codeActions.ts` を追加し、`labelScope`（`global` / `local`）の一貫性を保ったまま全機能を実装する。
+  3. `handleTabCommand` でオペランド位置へ進んだ際にも `editor.action.triggerParameterHints` を呼び出し、Tab キー入力直後にシグネチャヘルプが表示されるようにする（Suggest ウィジェットを開かず後続 Tab の列揃え操作を妨げない設計）。
+- **影響・利点**: `node-casl2-comet2/vscode-casl2-comet2` 同等以上の IDE 機能を Web 版 VS Code 互換・ランタイム依存ゼロで提供できるようになった。
+
 ### 追加・変更内容 (Phase 2A)
 - IPA 基本情報技術者試験（FE）CASL2 / COMET2 仕様に基づく 2 パスアセンブラ（`src/comet2/assembler.ts`, `opcodes.ts`, `jisx0201.ts`）、仮想マシン（`src/comet2/vm.ts`）、逆アセンブラ（`src/comet2/disassembler.ts`）、対話型コマンド処理（`src/comet2/repl.ts`）の実装
 - VS Code 統合ターミナル上で動作する `Comet2Pseudoterminal`（`casl2.run` / `casl2.runInteractive`）および詳細リスト表示（`casl2.assembleListing`）の実装
