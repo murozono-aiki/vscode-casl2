@@ -15,8 +15,9 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
    - 機械語命令（28命令）、アセンブラ命令／擬似命令（`START`, `END`, `DS`, `DC`）、マクロ命令（`IN`, `OUT`, `RPUSH`, `RPOP`）の強調表示
    - 汎用レジスタ（`GR0`〜`GR7`）、10進／16進（`#`）・文字（`'...'`）定数、リテラル接頭辞 `=`、ラベル、注釈（`;`）の識別
    - 閉じられていない文字列リテラル（例: `'ABC`）の警告ハイライト
-3. **コードスニペット**
+3. **コードスニペット（`indentStyle` 連動）**
    - `start`（`START`〜`RET`〜`END`）、`sub`（`RPUSH`/`RPOP` 付きサブルーチン）、`rpush`、`in`、`out`、`io`、`dc`、`dcs`、`ds`、`cmp`、`cpl`、`loop`、`call`
+   - `casl2.alignment.indentStyle` が `"tabs"` の場合はタブ文字（`\t`）、`"spaces"` の場合はスペースで列位置を揃えて展開します
 4. **Tab / Shift+Tab による列位置揃え**
    - ラベル部・命令コード部・オペランド部・注釈部の列開始位置へ `Tab` / `Shift+Tab` で移動・整列
    - スニペット展開中・補完候補表示中・複数行選択時は VS Code 標準の動作を優先
@@ -27,6 +28,8 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
 6. **リアルタイム構文・仕様診断（赤・黄の波線表示）**
    - ラベル規則（先頭英大文字、1〜8文字の英大文字・数字、予約語 `GR0`〜`GR7` 禁止、重複定義、`START`/`END` ラベル規則）を検証
    - 未定義命令（`JMP` の誤用時は `JUMP` を案内）、小文字命令・レジスタ、`GR8` 使用、`GR0` の指標レジスタ指定、オペランド数・定数・リテラル形式、`START`/`END` 対応関係をリアルタイムで診断し波線表示（`casl2.diagnostics.enabled` で切替可能）
+7. **ホバー情報表示**
+   - 命令コード（36命令すべて）の書式・機能・フラグ変化、汎用レジスタ（`GR0`〜`GR7`）の仕様（指標レジスタ可否や `RPUSH` 対象可否）、およびファイル内で定義されたラベルの定義位置・定義行をホバー表示します（`casl2.hover.enabled` で切替可能）
 
 ---
 
@@ -68,13 +71,14 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
 | `casl2.alignment.labelColumn` | `integer` | `0` | ラベル部の開始列位置（0始まり） |
 | `casl2.alignment.opcodeColumn` | `integer` | `8` | 命令コード部の開始列位置 |
 | `casl2.alignment.operandColumn` | `integer` | `16` | オペランド部の開始列位置 |
-| `casl2.alignment.commentColumn` | `integer` | `28` | 注釈部（`;`）の開始列位置 |
+| `casl2.alignment.commentColumn` | `integer` | `32` | 注釈部（`;`）の開始列位置 |
 | `casl2.alignment.minSeparatorSpaces` | `integer` | `1` | 列位置超過時の最小区切り空白数 |
 | `casl2.alignment.indentStyle` | `"spaces" \| "tabs"` | `"spaces"` | 列揃えに使う文字種別 |
 | `casl2.alignment.tabSize` | `integer` | `8` | 列幅計算・タブ整形時のタブ幅 |
 | `casl2.alignment.preserveCommentOnlyLines` | `boolean` | `true` | `;` で始まる注釈のみ行の先頭インデント保持有無 |
 | `casl2.tabAlignment.enabled` | `boolean` | `true` | Tab / Shift+Tab 列揃え支援の有効／無効 |
 | `casl2.diagnostics.enabled` | `boolean` | `true` | IPA FE CASL2 仕様に基づくリアルタイム構文診断（波線表示）の有効／無効 |
+| `casl2.hover.enabled` | `boolean` | `true` | 命令コード・レジスタ・ラベルへのホバー情報表示の有効／無効 |
 
 > [!NOTE]
 > 不正な数値（負数・0）や列順序が逆転した設定値が指定された場合、拡張機能は安全なデフォルト値へ自動的にフォールバックし、出力チャネル `CASL2` に警告を記録します。

@@ -13,9 +13,10 @@
 - **対象範囲（MVP）**:
   - `casl2` 言語登録・言語構成（`.cas`, `.casl`, `.casl2`）
   - TextMate 文法によるシンタックスハイライト
-  - FE CASL2 仕様に基づくコードスニペット
+  - FE CASL2 仕様に基づく動的コードスニペット（`indentStyle` に連動してスペース／タブ切替）
   - Tab / Shift+Tab による列位置揃えおよび整形コマンド / フォーマッタ
   - IPA FE CASL2 仕様に基づくリアルタイム構文・ラベル・オペランド診断（`DiagnosticCollection`）
+  - 命令コード・汎用レジスタ・定義済みラベルのホバー情報表示（`HoverProvider`）
   - `node-casl2-comet2/node-casl2`（MIT）の設計思想のうち試験仕様に適合する開発者体験・テスト分離パターンの取り込み
 - **対象外（Non-Goals / 後続フェーズ）**:
   - デバッグ機能（DAP実装、ブレークポイント、ステップ実行、レジスタ・メモリインスペクタ）
@@ -44,7 +45,7 @@ graph TD
     Manifest["拡張機能マニフェスト / 宣言的定義<br/>package.json / language-configuration.json<br/>syntaxes/casl2.tmLanguage.json / snippets/casl2.json"]
     VSCodeHost["VS Code エディタ / コマンド / 設定UI"]
     Adapter["VS Code アダプタ層<br/>src/extension.ts / src/config.ts / src/messages.ts"]
-    Domain["純粋ドメインロジック層 (VS Code 非依存)<br/>src/casl2/instructions.ts<br/>src/casl2/lineParser.ts<br/>src/casl2/formatter.ts<br/>src/casl2/tabAlignment.ts<br/>src/casl2/validator.ts"]
+    Domain["純粋ドメインロジック層 (VS Code 非依存)<br/>src/casl2/instructions.ts<br/>src/casl2/lineParser.ts<br/>src/casl2/formatter.ts<br/>src/casl2/tabAlignment.ts<br/>src/casl2/validator.ts<br/>src/casl2/snippets.ts<br/>src/casl2/hover.ts"]
 
     VSCodeHost --> Manifest
     VSCodeHost --> Adapter
@@ -53,4 +54,4 @@ graph TD
 
 - **宣言的定義層**: VS Code が拡張機能起動前または言語アクティブ化時に読み込む言語定義・TextMate 文法・スニペット・設定スキーマ・キーバインド。
 - **VS Code アダプタ層 (`src/extension.ts`, `src/config.ts`, `src/messages.ts`)**: `vscode` API（`TextEditor`, `TextEdit`, `OutputChannel`, `workspace.getConfiguration`）との橋渡し、日本語メッセージ管理、コンテキスト制御を担当する薄い層。
-- **純粋ドメインロジック層 (`src/casl2/*`)**: `vscode` API を一切 import しない純粋関数群。FE CASL2 命令テーブル、行パーサ、整形エンジン、Tab/Shift+Tab 列位置計算、静的構文診断（`validator.ts`）を担い、単体テストで直接検証可能とする。
+- **純粋ドメインロジック層 (`src/casl2/*`)**: `vscode` API を一切 import しない純粋関数群。FE CASL2 命令テーブル、行パーサ、整形エンジン、Tab/Shift+Tab 列位置計算、静的構文診断（`validator.ts`）、動的スニペット生成（`snippets.ts`）、ホバー解説生成（`hover.ts`）を担い、単体テストで直接検証可能とする。

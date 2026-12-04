@@ -6,10 +6,12 @@
 
 ### Added
 - IPA 基本情報技術者試験（FE）CASL2 仕様に基づくリアルタイム構文・ラベル・オペランド診断機能（赤・黄の波線表示、`casl2.diagnostics.enabled` で切替可能）
+- 命令コード（書式・フラグ変化）・汎用レジスタ（`GR0`〜`GR7`）・定義済みラベルへのホバー情報表示（`casl2.hover.enabled` で切替可能）
+- `casl2.alignment.indentStyle: "tabs"` 設定時に `start` / `sub` などのスニペットもタブ文字（`\t`）で展開される動的スニペット対応
 - 拡張機能アイコン（`images/icon.png`）および Marketplace ダークテーマバナー設定
 
 ### Changed
-- `casl2.alignment.commentColumn` の既定値を `32` から `28` に変更
+- `casl2.alignment.commentColumn` の既定値は標準8桁タブ境界に合わせた `32` を維持
 - `RET`、`NOP`、`END`、`RPUSH`、`RPOP` などオペランドを持たない命令の直後で `Tab` を押下した際、オペランド列を経由せず注釈列へ直接移動するよう改善
 - 拡張機能の表示名を `CASL2 Language Support` に変更
 
