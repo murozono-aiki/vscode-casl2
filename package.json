@@ -3,7 +3,7 @@
   "displayName": "CASL2 言語サポート",
   "description": "基本情報技術者試験（FE）のCASL2仕様に準拠したシンタックスハイライト・スニペット・Tab列揃え・コード整形を提供するVS Code拡張機能です。",
   "version": "0.1.0",
-  "publisher": "murozono-aiki",
+  "publisher": "riyoddoo",
   "license": "MIT",
   "repository": {
     "type": "git",

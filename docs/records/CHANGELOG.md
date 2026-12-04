@@ -22,6 +22,7 @@
 - VS Code アダプタ層（フォーマッタ、範囲フォーマッタ、`Tab` / `Shift+Tab` 列揃えコマンド、設定検証・フォールバック、日本語 `OutputChannel` 通知）の実装
 - 単体テスト（28件）および VS Code Extension Host 結合テストの実装
 - `README.md` の整備
+- 拡張機能 Publisher ID を `riyoddoo` に設定
 
 ### 設計決定 (ADR)
 

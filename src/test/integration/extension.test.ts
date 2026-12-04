@@ -10,8 +10,8 @@ suite('CASL2 VS Code Extension Integration Tests', () => {
     const editor = await vscode.window.showTextDocument(doc);
     assert.equal(editor.document.languageId, 'casl2');
 
-    const ext = vscode.extensions.getExtension('murozono-aiki.vscode-casl2');
-    assert.ok(ext, '拡張機能 murozono-aiki.vscode-casl2 が見つかりませんでした');
+    const ext = vscode.extensions.getExtension('riyoddoo.vscode-casl2');
+    assert.ok(ext, '拡張機能 riyoddoo.vscode-casl2 が見つかりませんでした');
     await ext.activate();
     assert.equal(ext.isActive, true);
   });
