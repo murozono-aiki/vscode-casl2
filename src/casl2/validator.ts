@@ -1,6 +1,6 @@
 import { getInstructionSpec } from './instructions';
 import { parseCasl2Line } from './lineParser';
-import { DiagnosticItem, DiagnosticSeverity } from './types';
+import { DiagnosticItem, DiagnosticSeverity, ValidationOptions } from './types';
 
 interface ParsedOperand {
   readonly value: string;
@@ -799,7 +799,11 @@ function validateInstructionOperands(
  * CASL2 ドキュメント全体を IPA 基本情報技術者試験（FE）仕様に基づいて静的検証し、
  * 赤・黄の波線表示に用いる診断情報リストを返す。
  */
-export function validateCasl2Document(text: string): DiagnosticItem[] {
+export function validateCasl2Document(
+  text: string,
+  options?: ValidationOptions
+): DiagnosticItem[] {
+  const labelScope = options?.labelScope ?? 'global';
   const lines = text.split(/\r?\n/);
   const diagnostics: DiagnosticItem[] = [];
 
@@ -808,6 +812,7 @@ export function validateCasl2Document(text: string): DiagnosticItem[] {
   let startSpan: { start: number; end: number } | null = null;
   let startEntryRef: { name: string; line: number; start: number; end: number } | null = null;
   let unitLabels = new Map<string, number>();
+  const globalLabels = new Map<string, number>();
   const programNames = new Map<string, number>();
 
   for (let lineIdx = 0; lineIdx < lines.length; lineIdx += 1) {
@@ -873,7 +878,8 @@ export function validateCasl2Document(text: string): DiagnosticItem[] {
         diagnostics
       );
       if (hasValidLabel && tokens.opcode.toUpperCase() !== 'END') {
-        const prevLine = unitLabels.get(tokens.label);
+        const activeLabelMap = labelScope === 'global' ? globalLabels : unitLabels;
+        const prevLine = activeLabelMap.get(tokens.label);
         if (prevLine !== undefined) {
           pushDiag(
             diagnostics,
@@ -885,7 +891,10 @@ export function validateCasl2Document(text: string): DiagnosticItem[] {
             `ラベル "${tokens.label}" はすでに ${prevLine + 1} 行目で定義されています。`
           );
         } else {
-          unitLabels.set(tokens.label, lineIdx);
+          activeLabelMap.set(tokens.label, lineIdx);
+          if (labelScope === 'global') {
+            unitLabels.set(tokens.label, lineIdx);
+          }
         }
       }
     }
@@ -964,7 +973,7 @@ export function validateCasl2Document(text: string): DiagnosticItem[] {
         );
       } else if (hasValidLabel && tokens.labelSpan) {
         const prevProgLine = programNames.get(tokens.label);
-        if (prevProgLine !== undefined) {
+        if (prevProgLine !== undefined && labelScope === 'local') {
           pushDiag(
             diagnostics,
             lineIdx,
@@ -974,7 +983,7 @@ export function validateCasl2Document(text: string): DiagnosticItem[] {
             'CASL2-E015',
             `プログラム名 "${tokens.label}" はすでに ${prevProgLine + 1} 行目の START で使用されています。`
           );
-        } else {
+        } else if (prevProgLine === undefined) {
           programNames.set(tokens.label, lineIdx);
         }
       }

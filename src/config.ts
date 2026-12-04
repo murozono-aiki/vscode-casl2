@@ -1,10 +1,17 @@
 import * as vscode from 'vscode';
 import { normalizeAlignmentConfig } from './casl2/formatter';
-import { AlignmentConfig } from './casl2/types';
+import { AlignmentConfig, LabelScope, UninitializedFill } from './casl2/types';
+import { DEFAULT_MAX_STEPS } from './comet2/vm';
 
 export interface EditorIndentOptions {
   readonly insertSpaces?: boolean | string;
   readonly tabSize?: number | string;
+}
+
+export interface Comet2RuntimeConfig {
+  readonly labelScope: LabelScope;
+  readonly uninitializedFill: UninitializedFill;
+  readonly maxSteps: number;
 }
 
 /**
@@ -46,4 +53,41 @@ export function loadAlignmentConfig(
     }
   }
   return config;
+}
+
+export function loadLabelScope(uri?: vscode.Uri): LabelScope {
+  const raw = vscode.workspace.getConfiguration('casl2', uri).get<string>('assembler.labelScope');
+  return raw === 'local' ? 'local' : 'global';
+}
+
+export function loadComet2Config(
+  uri?: vscode.Uri,
+  outputChannel?: vscode.OutputChannel
+): Comet2RuntimeConfig {
+  const cfg = vscode.workspace.getConfiguration('casl2', uri);
+  const rawScope = cfg.get<string>('assembler.labelScope');
+  const labelScope: LabelScope =
+    rawScope === 'local' || rawScope === 'global' ? rawScope : 'global';
+
+  const rawFill = cfg.get<string>('comet2.uninitializedFill');
+  let uninitializedFill: UninitializedFill = 'zero';
+  if (rawFill === 'zero' || rawFill === 'ones' || rawFill === 'random') {
+    uninitializedFill = rawFill;
+  } else if (rawFill !== undefined && outputChannel) {
+    outputChannel.appendLine(
+      `[設定警告] casl2.comet2.uninitializedFill の値 (${String(rawFill)}) が不正なため、"zero" を使用します。`
+    );
+  }
+
+  const rawMaxSteps = cfg.get<number>('comet2.maxSteps');
+  let maxSteps = DEFAULT_MAX_STEPS;
+  if (typeof rawMaxSteps === 'number' && Number.isInteger(rawMaxSteps) && rawMaxSteps >= 1) {
+    maxSteps = rawMaxSteps;
+  } else if (rawMaxSteps !== undefined && outputChannel) {
+    outputChannel.appendLine(
+      `[設定警告] casl2.comet2.maxSteps の値 (${String(rawMaxSteps)}) が不正なため、${DEFAULT_MAX_STEPS} を使用します。`
+    );
+  }
+
+  return { labelScope, uninitializedFill, maxSteps };
 }

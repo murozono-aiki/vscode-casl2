@@ -102,6 +102,25 @@ export interface DiagnosticItem {
 }
 
 /**
+ * ラベルのスコープ方式
+ * - global: ファイル全体を単一の名前空間として扱う（既定）
+ * - local: プログラム単位（START〜END）ごとに名前空間を分離する
+ */
+export type LabelScope = 'global' | 'local';
+
+/**
+ * COMET2 実行開始時・DS領域の未指定メモリ／レジスタの初期値方式
+ */
+export type UninitializedFill = 'zero' | 'ones' | 'random';
+
+/**
+ * 静的検証オプション
+ */
+export interface ValidationOptions {
+  readonly labelScope?: LabelScope;
+}
+
+/**
  * ドキュメントまたは選択範囲の整形結果
  */
 export interface FormatResult {

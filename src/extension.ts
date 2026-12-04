@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { formatCasl2Text } from './casl2/formatter';
 import { getCasl2Hover } from './casl2/hover';
@@ -9,7 +10,9 @@ import {
 import { computeShiftTabAlign, computeTabAlign } from './casl2/tabAlignment';
 import { AlignmentConfig } from './casl2/types';
 import { validateCasl2Document } from './casl2/validator';
-import { loadAlignmentConfig } from './config';
+import { assembleCasl2, formatAssembleListing } from './comet2/assembler';
+import { Comet2Pseudoterminal, Comet2TerminalMode } from './comet2Terminal';
+import { loadAlignmentConfig, loadComet2Config, loadLabelScope } from './config';
 import { MESSAGES } from './messages';
 
 const CASL2_SELECTOR: vscode.DocumentSelector = { language: 'casl2' };
@@ -127,7 +130,9 @@ function updateDiagnostics(
     return;
   }
 
-  const items = validateCasl2Document(document.getText());
+  const items = validateCasl2Document(document.getText(), {
+    labelScope: loadLabelScope(document.uri),
+  });
   const diagnostics: vscode.Diagnostic[] = items.map((item) => {
     const lineObj = document.lineAt(Math.min(item.line, Math.max(0, document.lineCount - 1)));
     const start = Math.max(0, Math.min(item.startChar ?? 0, lineObj.text.length));
@@ -170,7 +175,10 @@ export function activate(context: vscode.ExtensionContext): void {
     diagnosticCollection.delete(doc.uri);
   });
   const configListener = vscode.workspace.onDidChangeConfiguration((event) => {
-    if (event.affectsConfiguration('casl2.diagnostics')) {
+    if (
+      event.affectsConfiguration('casl2.diagnostics') ||
+      event.affectsConfiguration('casl2.assembler')
+    ) {
       for (const doc of vscode.workspace.textDocuments) {
         updateDiagnostics(doc, diagnosticCollection);
       }
@@ -317,6 +325,87 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   });
 
+  const launchComet2Terminal = (mode: Comet2TerminalMode): void => {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.languageId !== 'casl2') {
+      void vscode.window.showInformationMessage(MESSAGES.noActiveCasl2Editor);
+      return;
+    }
+
+    const cometCfg = loadComet2Config(editor.document.uri, outputChannel);
+    const program = assembleCasl2(editor.document.getText(), {
+      labelScope: cometCfg.labelScope,
+    });
+    const fileName = editor.document.isUntitled
+      ? 'untitled.cas'
+      : path.basename(editor.document.fileName);
+
+    if (program.errors.length > 0) {
+      outputChannel.clear();
+      outputChannel.appendLine(`=== ${fileName} アセンブルエラー ===`);
+      for (const err of program.errors) {
+        outputChannel.appendLine(err.message);
+      }
+      outputChannel.show(true);
+      void vscode.window.showErrorMessage(MESSAGES.assembleFailed(program.errors.length));
+      return;
+    }
+
+    const pty = new Comet2Pseudoterminal({
+      fileName,
+      program,
+      mode,
+      uninitializedFill: cometCfg.uninitializedFill,
+      maxSteps: cometCfg.maxSteps,
+    });
+    const terminal = vscode.window.createTerminal({
+      name: mode === 'run' ? `COMET2: ${fileName}` : `COMET2 (comet>): ${fileName}`,
+      pty,
+    });
+    terminal.show(false);
+  };
+
+  const runCmd = vscode.commands.registerCommand('casl2.run', () => {
+    launchComet2Terminal('run');
+  });
+
+  const runInteractiveCmd = vscode.commands.registerCommand('casl2.runInteractive', () => {
+    launchComet2Terminal('interactive');
+  });
+
+  const assembleListingCmd = vscode.commands.registerCommand('casl2.assembleListing', async () => {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.languageId !== 'casl2') {
+      void vscode.window.showInformationMessage(MESSAGES.noActiveCasl2Editor);
+      return;
+    }
+    const cometCfg = loadComet2Config(editor.document.uri, outputChannel);
+    const program = assembleCasl2(editor.document.getText(), {
+      labelScope: cometCfg.labelScope,
+    });
+    const fileName = editor.document.isUntitled
+      ? 'untitled.cas'
+      : path.basename(editor.document.fileName);
+
+    if (program.errors.length > 0) {
+      outputChannel.clear();
+      outputChannel.appendLine(`=== ${fileName} アセンブルエラー ===`);
+      for (const err of program.errors) {
+        outputChannel.appendLine(err.message);
+      }
+      outputChannel.show(true);
+      void vscode.window.showErrorMessage(MESSAGES.assembleFailed(program.errors.length));
+      return;
+    }
+
+    const listingText = formatAssembleListing(program, fileName);
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'plaintext',
+      content: listingText,
+    });
+    await vscode.window.showTextDocument(doc, { preview: false });
+  });
+
   context.subscriptions.push(
     openListener,
     changeListener,
@@ -329,7 +418,10 @@ export function activate(context: vscode.ExtensionContext): void {
     formatDocCmd,
     formatSelectionCmd,
     tabAlignCmd,
-    shiftTabAlignCmd
+    shiftTabAlignCmd,
+    runCmd,
+    runInteractiveCmd,
+    assembleListingCmd
   );
 }
 

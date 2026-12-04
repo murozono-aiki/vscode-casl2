@@ -78,8 +78,36 @@
       {
         "command": "casl2.shiftTabAlign",
         "title": "CASL2: 前の列位置へ戻す (Shift+Tab)"
+      },
+      {
+        "command": "casl2.run",
+        "title": "CASL2: COMET2 でアセンブルして実行",
+        "icon": "$(play)"
+      },
+      {
+        "command": "casl2.runInteractive",
+        "title": "CASL2: 対話型 COMET2 シミュレータを起動 (comet>)",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "casl2.assembleListing",
+        "title": "CASL2: アセンブル詳細リストを表示"
       }
     ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "casl2.run",
+          "when": "resourceLangId == casl2",
+          "group": "navigation@1"
+        },
+        {
+          "command": "casl2.runInteractive",
+          "when": "resourceLangId == casl2",
+          "group": "navigation@2"
+        }
+      ]
+    },
     "keybindings": [
       {
         "command": "casl2.tabAlign",
@@ -144,6 +172,40 @@
           "type": "boolean",
           "default": true,
           "description": "CASL2 の命令コード・レジスタ・ラベルへのホバー情報表示を有効にします。"
+        },
+        "casl2.assembler.labelScope": {
+          "type": "string",
+          "enum": [
+            "global",
+            "local"
+          ],
+          "enumDescriptions": [
+            "ファイル全体のすべてのラベルを大域空間で管理します（既定・環境差の少ない標準的な動作）。",
+            "START〜END ごとに独自の名前空間を与え、ラベルを局所変数のように扱います（START ラベルのみ大域参照可）。"
+          ],
+          "default": "global",
+          "description": "アセンブラおよび静的診断におけるラベルスコープの扱いを選択します。"
+        },
+        "casl2.comet2.uninitializedFill": {
+          "type": "string",
+          "enum": [
+            "zero",
+            "ones",
+            "random"
+          ],
+          "enumDescriptions": [
+            "未指定の汎用レジスタ・フラグ・DS 領域・未使用メモリを 0 (#0000) で初期化します（既定）。",
+            "未指定の汎用レジスタ・フラグ・DS 領域・未使用メモリを 1 (#FFFF / FR=111) で初期化します。",
+            "未指定の汎用レジスタ・フラグ・DS 領域・未使用メモリを乱数値で初期化します。"
+          ],
+          "default": "zero",
+          "description": "COMET2 実行開始時の未指定レジスタおよび未初期化メモリ（DS 領域含む）の初期値を選択します。"
+        },
+        "casl2.comet2.maxSteps": {
+          "type": "integer",
+          "default": 100000,
+          "minimum": 1,
+          "description": "連続実行（r / run）時の無限ループ防止用最大ステップ数を指定します。"
         }
       }
     },
