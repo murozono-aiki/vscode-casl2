@@ -1,0 +1,211 @@
+import * as vscode from 'vscode';
+import { formatCasl2Text } from './casl2/formatter';
+import { computeShiftTabAlign, computeTabAlign } from './casl2/tabAlignment';
+import { AlignmentConfig } from './casl2/types';
+import { loadAlignmentConfig } from './config';
+import { MESSAGES } from './messages';
+
+const CASL2_SELECTOR: vscode.DocumentSelector = { language: 'casl2' };
+
+function computeLineEdits(
+  document: vscode.TextDocument,
+  config: AlignmentConfig,
+  startLine: number,
+  endLine: number,
+  outputChannel: vscode.OutputChannel
+): vscode.TextEdit[] {
+  const result = formatCasl2Text(document.getText(), config, startLine, endLine);
+
+  if (result.diagnostics.length > 0) {
+    const prefix = MESSAGES.diagnosticLogPrefix(document.fileName);
+    for (const diag of result.diagnostics) {
+      outputChannel.appendLine(`${prefix} ${diag.message}`);
+    }
+  }
+
+  const edits: vscode.TextEdit[] = [];
+  for (const lineNumber of result.changedLineNumbers) {
+    const line = document.lineAt(lineNumber);
+    edits.push(vscode.TextEdit.replace(line.range, result.formattedLines[lineNumber]));
+  }
+  return edits;
+}
+
+function resolveRangeLines(range: vscode.Range): { startLine: number; endLine: number } {
+  const startLine = range.start.line;
+  let endLine = range.end.line;
+  if (range.end.character === 0 && endLine > startLine) {
+    endLine -= 1;
+  }
+  return { startLine, endLine };
+}
+
+async function applyTextEditsToEditor(
+  editor: vscode.TextEditor,
+  edits: readonly vscode.TextEdit[]
+): Promise<boolean> {
+  if (edits.length === 0) {
+    return true;
+  }
+  return editor.edit((editBuilder) => {
+    for (const edit of edits) {
+      editBuilder.replace(edit.range, edit.newText);
+    }
+  });
+}
+
+async function handleTabCommand(
+  direction: 'forward' | 'backward',
+  outputChannel: vscode.OutputChannel
+): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.document.languageId !== 'casl2') {
+    return;
+  }
+
+  const hasMultiLineSelection = editor.selections.some((sel) => !sel.isSingleLine);
+  if (hasMultiLineSelection) {
+    const fallbackCommand =
+      direction === 'forward' ? 'editor.action.indentLines' : 'editor.action.outdentLines';
+    await vscode.commands.executeCommand(fallbackCommand);
+    return;
+  }
+
+  const config = loadAlignmentConfig(editor.document.uri, outputChannel);
+  const nextSelections: vscode.Selection[] = new Array(editor.selections.length);
+  const lineUpdates = new Map<number, { range: vscode.Range; newText: string }>();
+
+  for (let i = 0; i < editor.selections.length; i += 1) {
+    const sel = editor.selections[i];
+    const lineNumber = sel.active.line;
+    const line = editor.document.lineAt(lineNumber);
+    const compute = direction === 'forward' ? computeTabAlign : computeShiftTabAlign;
+    const alignResult = compute(line.text, sel.active.character, config);
+
+    if (alignResult.newLineText !== line.text && !lineUpdates.has(lineNumber)) {
+      lineUpdates.set(lineNumber, {
+        range: line.range,
+        newText: alignResult.newLineText,
+      });
+    }
+
+    const nextPos = new vscode.Position(lineNumber, alignResult.newCursorCharacter);
+    nextSelections[i] = new vscode.Selection(nextPos, nextPos);
+  }
+
+  if (lineUpdates.size > 0) {
+    await editor.edit((editBuilder) => {
+      for (const update of lineUpdates.values()) {
+        editBuilder.replace(update.range, update.newText);
+      }
+    });
+  }
+
+  editor.selections = nextSelections;
+}
+
+/**
+ * VS Code 拡張機能の有効化エントリポイント
+ */
+export function activate(context: vscode.ExtensionContext): void {
+  const outputChannel = vscode.window.createOutputChannel(MESSAGES.outputChannelName);
+  context.subscriptions.push(outputChannel);
+
+  const docFormatter = vscode.languages.registerDocumentFormattingEditProvider(CASL2_SELECTOR, {
+    provideDocumentFormattingEdits(document: vscode.TextDocument): vscode.TextEdit[] {
+      const config = loadAlignmentConfig(document.uri, outputChannel);
+      const lastLine = Math.max(0, document.lineCount - 1);
+      return computeLineEdits(document, config, 0, lastLine, outputChannel);
+    },
+  });
+
+  const rangeFormatter = vscode.languages.registerDocumentRangeFormattingEditProvider(
+    CASL2_SELECTOR,
+    {
+      provideDocumentRangeFormattingEdits(
+        document: vscode.TextDocument,
+        range: vscode.Range
+      ): vscode.TextEdit[] {
+        const config = loadAlignmentConfig(document.uri, outputChannel);
+        const { startLine, endLine } = resolveRangeLines(range);
+        return computeLineEdits(document, config, startLine, endLine, outputChannel);
+      },
+    }
+  );
+
+  const formatDocCmd = vscode.commands.registerCommand('casl2.formatDocument', async () => {
+    try {
+      const editor = vscode.window.activeTextEditor;
+      if (!editor || editor.document.languageId !== 'casl2') {
+        void vscode.window.showInformationMessage(MESSAGES.noActiveCasl2Editor);
+        return;
+      }
+      const config = loadAlignmentConfig(editor.document.uri, outputChannel);
+      const lastLine = Math.max(0, editor.document.lineCount - 1);
+      const edits = computeLineEdits(editor.document, config, 0, lastLine, outputChannel);
+      await applyTextEditsToEditor(editor, edits);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      outputChannel.appendLine(MESSAGES.formatError(detail));
+    }
+  });
+
+  const formatSelectionCmd = vscode.commands.registerCommand('casl2.formatSelection', async () => {
+    try {
+      const editor = vscode.window.activeTextEditor;
+      if (!editor || editor.document.languageId !== 'casl2') {
+        void vscode.window.showInformationMessage(MESSAGES.noActiveCasl2Editor);
+        return;
+      }
+      const config = loadAlignmentConfig(editor.document.uri, outputChannel);
+      const mergedEdits = new Map<number, vscode.TextEdit>();
+
+      for (const selection of editor.selections) {
+        const { startLine, endLine } = resolveRangeLines(selection);
+        const edits = computeLineEdits(editor.document, config, startLine, endLine, outputChannel);
+        for (const edit of edits) {
+          mergedEdits.set(edit.range.start.line, edit);
+        }
+      }
+
+      await applyTextEditsToEditor(editor, Array.from(mergedEdits.values()));
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      outputChannel.appendLine(MESSAGES.formatError(detail));
+    }
+  });
+
+  const tabAlignCmd = vscode.commands.registerCommand('casl2.tabAlign', async () => {
+    try {
+      await handleTabCommand('forward', outputChannel);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      outputChannel.appendLine(MESSAGES.tabAlignError(detail));
+    }
+  });
+
+  const shiftTabAlignCmd = vscode.commands.registerCommand('casl2.shiftTabAlign', async () => {
+    try {
+      await handleTabCommand('backward', outputChannel);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      outputChannel.appendLine(MESSAGES.tabAlignError(detail));
+    }
+  });
+
+  context.subscriptions.push(
+    docFormatter,
+    rangeFormatter,
+    formatDocCmd,
+    formatSelectionCmd,
+    tabAlignCmd,
+    shiftTabAlignCmd
+  );
+}
+
+/**
+ * VS Code 拡張機能の無効化エントリポイント
+ */
+export function deactivate(): void {
+  // リソースは context.subscriptions 経由で解放される
+}

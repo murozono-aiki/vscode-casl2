@@ -1,0 +1,91 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "CASL2",
+  "scopeName": "source.casl2",
+  "patterns": [
+    { "include": "#string-literal" },
+    { "include": "#unclosed-string" },
+    { "include": "#comment" },
+    { "include": "#label-definition" },
+    { "include": "#directive" },
+    { "include": "#macro" },
+    { "include": "#control-instruction" },
+    { "include": "#mnemonic" },
+    { "include": "#register" },
+    { "include": "#literal-prefix" },
+    { "include": "#hex-constant" },
+    { "include": "#decimal-constant" },
+    { "include": "#operand-comma" },
+    { "include": "#label-reference" }
+  ],
+  "repository": {
+    "string-literal": {
+      "name": "string.quoted.single.casl2",
+      "match": "'(?:[^']|'')*'"
+    },
+    "unclosed-string": {
+      "name": "invalid.illegal.unclosed-string.casl2",
+      "match": "'(?:[^']|'')*$"
+    },
+    "comment": {
+      "name": "comment.line.semicolon.casl2",
+      "match": ";.*$"
+    },
+    "label-definition": {
+      "patterns": [
+        {
+          "match": "^([A-Z][A-Z0-9]*)(?=[ \\t]+(?:LD|ST|LAD|ADDA|SUBA|ADDL|SUBL|AND|OR|XOR|CPA|CPL|SLA|SRA|SLL|SRL|JMI|JNZ|JZE|JUMP|JPL|JOV|PUSH|POP|CALL|RET|SVC|NOP|START|END|DS|DC|IN|OUT|RPUSH|RPOP)\\b)",
+          "captures": {
+            "1": { "name": "entity.name.function.label.casl2" }
+          }
+        },
+        {
+          "match": "^(?!(?:LD|ST|LAD|ADDA|SUBA|ADDL|SUBL|AND|OR|XOR|CPA|CPL|SLA|SRA|SLL|SRL|JMI|JNZ|JZE|JUMP|JPL|JOV|PUSH|POP|CALL|RET|SVC|NOP|START|END|DS|DC|IN|OUT|RPUSH|RPOP|GR[0-7])\\b)([A-Z][A-Z0-9]*)\\b",
+          "captures": {
+            "1": { "name": "entity.name.function.label.casl2" }
+          }
+        }
+      ]
+    },
+    "directive": {
+      "name": "keyword.control.directive.casl2",
+      "match": "\\b(?:START|END|DS|DC)\\b"
+    },
+    "macro": {
+      "name": "support.function.macro.casl2",
+      "match": "\\b(?:IN|OUT|RPUSH|RPOP)\\b"
+    },
+    "control-instruction": {
+      "name": "keyword.control.casl2",
+      "match": "\\b(?:JMI|JNZ|JZE|JUMP|JPL|JOV|CALL|RET|SVC)\\b"
+    },
+    "mnemonic": {
+      "name": "keyword.mnemonic.casl2",
+      "match": "\\b(?:LD|ST|LAD|ADDA|SUBA|ADDL|SUBL|AND|OR|XOR|CPA|CPL|SLA|SRA|SLL|SRL|PUSH|POP|NOP)\\b"
+    },
+    "register": {
+      "name": "variable.language.register.casl2",
+      "match": "\\bGR[0-7]\\b"
+    },
+    "literal-prefix": {
+      "name": "keyword.operator.literal.casl2",
+      "match": "=(?=(?:'|#[0-9A-Fa-f]|[+-]?[0-9]))"
+    },
+    "hex-constant": {
+      "name": "constant.numeric.hex.casl2",
+      "match": "#[0-9A-Fa-f]{1,4}\\b"
+    },
+    "decimal-constant": {
+      "name": "constant.numeric.decimal.casl2",
+      "match": "(?<![A-Za-z0-9_#])[+-]?[0-9]+\\b"
+    },
+    "operand-comma": {
+      "name": "punctuation.separator.operand.casl2",
+      "match": ","
+    },
+    "label-reference": {
+      "name": "variable.other.label.casl2",
+      "match": "\\b[A-Z][A-Z0-9]{0,7}\\b"
+    }
+  }
+}

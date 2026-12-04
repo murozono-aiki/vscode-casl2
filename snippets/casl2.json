@@ -1,0 +1,111 @@
+{
+  "プログラム骨格 (START〜END)": {
+    "prefix": "start",
+    "description": "CASL2 プログラムの基本骨格（START 〜 RET 〜 END）を挿入します。",
+    "body": [
+      "${1:MAIN}\tSTART\t${2}",
+      "\t${0:NOP}",
+      "\tRET",
+      "\tEND"
+    ]
+  },
+  "サブルーチン骨格 (RPUSH/RPOP付き)": {
+    "prefix": "sub",
+    "description": "レジスタ退避・復元（RPUSH / RPOP）付きのサブルーチン骨格を挿入します。",
+    "body": [
+      "${1:SUB}\tRPUSH\t\t\t; レジスタ退避",
+      "\t${0:NOP}",
+      "\tRPOP\t\t\t; レジスタ復元",
+      "\tRET"
+    ]
+  },
+  "レジスタ退避・復元 (RPUSH〜RPOP)": {
+    "prefix": "rpush",
+    "description": "RPUSH と RPOP のレジスタ退避・復元ブロックを挿入します。",
+    "body": [
+      "\tRPUSH",
+      "\t${0}",
+      "\tRPOP"
+    ]
+  },
+  "入力マクロ (IN)": {
+    "prefix": "in",
+    "description": "IN マクロ命令を挿入します。",
+    "body": [
+      "\tIN\t${1:IBUF},${2:ILEN}"
+    ]
+  },
+  "出力マクロ (OUT)": {
+    "prefix": "out",
+    "description": "OUT マクロ命令を挿入します。",
+    "body": [
+      "\tOUT\t${1:OBUF},${2:OLEN}"
+    ]
+  },
+  "入出力領域定義 (BUF/LEN)": {
+    "prefix": "io",
+    "description": "IN / OUT で使用するバッファ領域と文字数領域（DS）を定義します。",
+    "body": [
+      "${1:BUF}\tDS\t${2:256}",
+      "${3:LEN}\tDS\t1"
+    ]
+  },
+  "定数定義 (DC)": {
+    "prefix": "dc",
+    "description": "数値またはアドレス定数（DC）を定義します。",
+    "body": [
+      "${1:VAL}\tDC\t${2:0}"
+    ]
+  },
+  "文字定数定義 (DC 文字列と長さ)": {
+    "prefix": "dcs",
+    "description": "文字列定数と文字数（DC）を定義します。",
+    "body": [
+      "${1:MSG}\tDC\t'${2:HELLO}'",
+      "${3:LEN}\tDC\t${4:5}"
+    ]
+  },
+  "領域確保 (DS)": {
+    "prefix": "ds",
+    "description": "メモリ領域確保（DS）を定義します。",
+    "body": [
+      "${1:AREA}\tDS\t${2:1}"
+    ]
+  },
+  "算術比較と分岐 (CPA)": {
+    "prefix": "cmp",
+    "description": "CPA による算術比較と条件分岐を挿入します。",
+    "body": [
+      "\tCPA\t${1:GR1},${2:GR2}",
+      "\t${3|JZE,JNZ,JPL,JMI|}\t${4:TARGET}"
+    ]
+  },
+  "論理比較と分岐 (CPL)": {
+    "prefix": "cpl",
+    "description": "CPL による論理比較と条件分岐を挿入します。",
+    "body": [
+      "\tCPL\t${1:GR1},${2:GR2}",
+      "\t${3|JZE,JNZ,JPL,JMI|}\t${4:TARGET}"
+    ]
+  },
+  "カウンタ制御ループ": {
+    "prefix": "loop",
+    "description": "汎用レジスタをカウンタに用いたループ骨格を挿入します。",
+    "body": [
+      "\tLAD\t${1:GR1},0\t\t; カウンタ初期化",
+      "${2:LOOP}\tCPA\t${1:GR1},${3:=10}\t\t; 終了条件判定",
+      "\tJZE\t${4:ENDLOOP}",
+      "\t${0:NOP}",
+      "\tLAD\t${1:GR1},1,${1:GR1}\t; カウンタ加算",
+      "\tJUMP\t${2:LOOP}",
+      "${4:ENDLOOP}\tNOP"
+    ]
+  },
+  "サブルーチン呼出し (CALL)": {
+    "prefix": "call",
+    "description": "サブルーチン呼出し（CALL）を挿入します。",
+    "body": [
+      "\tCALL\t${1:SUB}"
+    ]
+  }
+}

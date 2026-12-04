@@ -1,0 +1,187 @@
+{
+  "name": "vscode-casl2",
+  "displayName": "CASL2 言語サポート",
+  "description": "基本情報技術者試験（FE）のCASL2仕様に準拠したシンタックスハイライト・スニペット・Tab列揃え・コード整形を提供するVS Code拡張機能です。",
+  "version": "0.1.0",
+  "publisher": "murozono-aiki",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/murozono-aiki/vscode-casl2.git"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Formatters",
+    "Snippets"
+  ],
+  "keywords": [
+    "casl2",
+    "comet2",
+    "assembly",
+    "fe",
+    "ipa",
+    "基本情報技術者試験"
+  ],
+  "activationEvents": [
+    "onLanguage:casl2"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "casl2",
+        "aliases": [
+          "CASL2",
+          "casl2",
+          "CASL II"
+        ],
+        "extensions": [
+          ".cas",
+          ".casl",
+          ".casl2"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "casl2",
+        "scopeName": "source.casl2",
+        "path": "./syntaxes/casl2.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "casl2",
+        "path": "./snippets/casl2.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "casl2.formatDocument",
+        "title": "CASL2: ドキュメントを整形"
+      },
+      {
+        "command": "casl2.formatSelection",
+        "title": "CASL2: 選択範囲を整形"
+      },
+      {
+        "command": "casl2.tabAlign",
+        "title": "CASL2: 次の列位置へ揃える (Tab)"
+      },
+      {
+        "command": "casl2.shiftTabAlign",
+        "title": "CASL2: 前の列位置へ戻す (Shift+Tab)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "casl2.tabAlign",
+        "key": "tab",
+        "when": "editorTextFocus && editorLangId == 'casl2' && !editorReadonly && !inSnippetMode && !suggestWidgetVisible && !inlineSuggestionVisible && !editorTabMovesFocus && config.casl2.tabAlignment.enabled"
+      },
+      {
+        "command": "casl2.shiftTabAlign",
+        "key": "shift+tab",
+        "when": "editorTextFocus && editorLangId == 'casl2' && !editorReadonly && !inSnippetMode && !suggestWidgetVisible && !editorTabMovesFocus && config.casl2.tabAlignment.enabled"
+      }
+    ],
+    "configuration": {
+      "title": "CASL2",
+      "properties": {
+        "casl2.alignment.labelColumn": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "description": "ラベル部の開始列位置（0始まり）を指定します。"
+        },
+        "casl2.alignment.opcodeColumn": {
+          "type": "integer",
+          "default": 8,
+          "minimum": 1,
+          "description": "命令コード部の開始列位置を指定します。"
+        },
+        "casl2.alignment.operandColumn": {
+          "type": "integer",
+          "default": 16,
+          "minimum": 2,
+          "description": "オペランド部の開始列位置を指定します。"
+        },
+        "casl2.alignment.commentColumn": {
+          "type": "integer",
+          "default": 32,
+          "minimum": 3,
+          "description": "注釈部（;）の開始列位置を指定します。"
+        },
+        "casl2.alignment.minSeparatorSpaces": {
+          "type": "integer",
+          "default": 1,
+          "minimum": 1,
+          "description": "前の要素が列位置を超過した場合に挿入する最小の区切り空白数を指定します。"
+        },
+        "casl2.alignment.indentStyle": {
+          "type": "string",
+          "enum": [
+            "spaces",
+            "tabs"
+          ],
+          "enumDescriptions": [
+            "半角スペースで列位置を揃えます。",
+            "タブ文字（不足分は半角スペース）で列位置を揃えます。"
+          ],
+          "default": "spaces",
+          "description": "列位置揃えに使用する文字種別を指定します。"
+        },
+        "casl2.alignment.tabSize": {
+          "type": "integer",
+          "default": 8,
+          "minimum": 1,
+          "maximum": 32,
+          "description": "列幅計算およびタブ整形時のタブ幅を指定します。"
+        },
+        "casl2.alignment.preserveCommentOnlyLines": {
+          "type": "boolean",
+          "default": true,
+          "description": "注釈のみの行（; で始まる行）の先頭インデントを整形時に保持します。"
+        },
+        "casl2.tabAlignment.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "CASL2ファイル編集時の Tab / Shift+Tab による列位置揃え支援を有効にします。"
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[casl2]": {
+        "editor.tabSize": 8,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src",
+    "test": "npm run compile && node --test out/test/unit/*.test.js",
+    "test:unit": "npm run test",
+    "test:ext": "npm run compile && node out/test/integration/runTest.js",
+    "vscode:prepublish": "npm run compile"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/test-electron": "^2.4.1",
+    "eslint": "^9.18.0",
+    "mocha": "^11.0.1",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.20.0"
+  }
+}
