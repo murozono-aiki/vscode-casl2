@@ -58,7 +58,13 @@
 - **リテラル・文字コード**: リテラルから生成される `DC` 語は `END` 直前にまとめて配置。文字定数および `IN`/`OUT`（`SVC 1`/`2`）は JIS X 0201（`0x20`〜`0x7E`, `0xA1`〜`0xDF`）を使用。
 - **ラベルスコープ（`casl2.assembler.labelScope`）**: 既定値 `"global"`（ファイル全体単一名前空間）に加え、FCO 準拠の `"local"`（`START`〜`END` ごとに局所名前空間を分離し、`START` ラベルのみ大域参照可）を切替可能。
 - **未指定領域・レジスタ初期値（`casl2.comet2.uninitializedFill`）**: プログラム開始時の `GR0`〜`GR7`・`FR`・`DS` 領域・未使用メモリを `"zero"`（`#0000`, 既定）、`"ones"`（`#FFFF`）、`"random"`（乱数）から選択可能。
-- **対話型コマンド（`comet>`）**: `r`/`run`, `s`/`step [N]`, `b`/`break`, `i`/`info`, `d`/`delete`, `p`/`print`, `du`/`dump`, `st`/`stack`, `j`/`jump`, `m`/`memory`, `di`/`disasm`, `h`/`help`, `q`/`quit`。
+- **対話型コマンド（`comet>`）**: `r`/`run`, `s`/`step [N]`, `b`/`break`, `i`/`info`, `d`/`delete`, `p`/`print`（`FR ... <OSZ>` 表示）, `du`/`dump [ADDR [N]]`（既定行数は `casl2.comet2.dumpLines` 既定 `16` × 8 語 = 128 語、語数指定時はアドレス指定必須）, `st`/`stack [N]`, `j`/`jump`, `m`/`memory`, `di`/`disasm`, `h`/`help`, `q`/`quit`。
+
+### 1.7 Phase 2B DAP デバッガ仕様（`src/comet2/debugSession.ts`, `src/debugAdapter.ts`）
+- **起動構成 (`type: "casl2"`)**: `program`、`stopOnEntry`、`labelScope`、`uninitializedFill`、`maxSteps`、`dumpLines` をサポート（未指定時はワークスペース／ユーザー設定から補完）。エディタタイトルメニューまたは `F5` から即時起動可能。
+- **ブレークポイント**: `AssembledProgram.executableLineToAddress`（`START`/`END`/`DS`/`DC` を除く実命令・マクロ行）を用い、コメント行や空行・擬似命令行に置かれたブレークポイントは同ファイル後続の最初の実行可能行へスナップ（後続命令がなければ未検証扱い）。
+- **実行制御・コールスタック**: `continue`、`next`（`CALL` のステップオーバー）、`stepIn`（`IN`/`OUT`/`RPUSH`/`RPOP` 等の複数ワード展開マクロは 1 ソース行単位で進める）、`stepOut`、`pause`、`terminate`、`disconnect`。`CALL` (`0x80`) と `RET` (`0x81`) をフックして再帰呼び出しを含むコールスタックを正確に管理。
+- **インスペクタ・式評価・メモリ**: スコープは「レジスタ (CPU)」「ラベル / メモリ」「スタック (SP)」の 3 系統。`setVariable` によるレジスタ／フラグ／ラベル書き換え、`evaluate` によるホバー・Watch・Debug Console (`du`/`st`/`p` 等) 評価、`readMemory`/`writeMemory`（16bit ワードをビッグエンディアンバイト列として入出力）を提供。
 
 ---
 
@@ -73,4 +79,4 @@
 | **コアロジックと UI の分離・テスト構成** | `node-casl2-core` と CLI UI (`src/ui/`) の分離、ユニットテスト配置 | **採用**（`src/casl2/*` 純粋ロジック層と `src/extension.ts` アダプタ層の分離） | VS Code API なしで高速な自動単体テストが可能になるため。 |
 | **`--useGR8`（GR8 汎用レジスタ拡張）** | オプションで `GR8` を許可 | **不採用** | IPA 基本情報技術者試験の CASL2 仕様に存在せず、学習者の混乱を招くため。 |
 | **`--enableLabelScope` / `--allowNegativeValueForEffectiveAddress`** | 独自アセンブラ拡張オプション | **不採用** | 試験仕様外の方言であり、本拡張機能（静的編集支援）の対象外であるため。 |
-| **アセンブラ・COMET2 仮想マシン実行** | CLI によるアセンブル／バイナリ出力 | **MVP 対象外** | 本フェーズは編集体験（ハイライト・スニペット・Tab揃え・整形）に集中するため。 |
+| **アセンブラ・COMET2 仮想マシン実行** | CLI によるアセンブル／バイナリ出力 | **Phase 2A / 2B で内蔵済み** | `vscode` 非依存の純粋 TypeScript 実装により、対話型シミュレータおよび DAP デバッガとして統合済み（Web 版は Phase 2C）。 |

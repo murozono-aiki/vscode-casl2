@@ -12,6 +12,20 @@
 - VS Code 統合ターミナル上で動作する `Comet2Pseudoterminal`（`casl2.run` / `casl2.runInteractive`）および詳細リスト表示（`casl2.assembleListing`）の実装
 - ラベルスコープ設定（`casl2.assembler.labelScope`）、未指定初期値設定（`casl2.comet2.uninitializedFill`）、最大ステップ数設定（`casl2.comet2.maxSteps`）の追加
 
+### 追加・変更内容 (Phase 2B およびダンプ・FR 表示拡張)
+- ダンプ設定 `casl2.comet2.dumpLines`（既定 `16` 行 = 128 語）の追加、`du [ADDR [N]]` / `st [N]` による語数指定対応、および `formatRegisters()` の `FR  000  (    0) <OSZ>` ビットラベル付与と部分行ダンプ列整列
+- アセンブラ `AssembledProgram.executableLineToAddress` の追加
+- ゼロ依存の純粋 TypeScript 製 DAP デバッグセッション `Casl2DebugSession`（`src/comet2/debugSession.ts`）および VS Code インラインアダプタ `Casl2DebugAdapter`（`src/debugAdapter.ts`）、デバッグ構成タイプ `casl2`・コマンド `casl2.debug` の実装
+
+#### ADR-009: Phase 2B ゼロ依存インライン DAP デバッガおよびダンプ・FR 表示拡張
+- **背景**: Phase 2A で整備した COMET2 VM・対話シミュレータに加え、VS Code 標準のデバッグ UI（ガターブレークポイント・コールスタック・変数ビュー・メモリビューア・Debug Console）を外部プロセスや `vscode-debugadapter` 等の追加ランタイム依存なしで提供する必要があった。あわせて `du`/`st` の表示量制御および `FR` ビット順序の視認性向上も求められた。
+- **決定**:
+  1. ランタイム依存ゼロの方針を維持するため、`vscode-debugadapter` パッケージは導入せず、`src/comet2/debugSession.ts` に純粋 TypeScript 製 DAP プロトコル処理（`Casl2DebugSession`）を実装し、`src/debugAdapter.ts` の `vscode.DebugAdapterInlineImplementation` で直列リクエストキューを介して接続する。
+  2. `initialize` 応答後ではなく `handleLaunch` のアセンブル・VM 初期化完了後に `initialized` イベントを送出し、`setBreakpoints`/`configurationDone` との競合を防ぐ。`disconnect` はセッション終了（`terminated`）を発火させず `terminate` と責務を分離する。
+  3. 複数ワードへ展開されるマクロ命令（`IN`, `OUT`, `RPUSH`, `RPOP`）は `stepIn` 時に 1 ソース行単位で進め、`CALL`/`RET` 命令の実行をフックして再帰呼び出しを含むコールスタックを正確に構築する。
+  4. `casl2.comet2.dumpLines`（既定 16 行）を導入し、`du` は語数指定時にアドレス引数を必須とすることで曖昧性を排除する。`FR` 行末尾には `<OSZ>` を明記する。
+- **影響・利点**: 外部依存ゼロかつ純粋ロジック層の `node:test` 単体検証可能性を保ったまま、VS Code 上でネイティブ相当のビジュアルデバッグ体験を実現できた。
+
 #### ADR-008: Phase 2A 内蔵 CASL2 アセンブラ・COMET2 VM・対話型シミュレータ設計
 - **背景**: 次期フェーズとして VS Code 内での CASL2 アセンブル・COMET2 実行・対話型ステップ/メモリ確認（FCO 互換コマンド体系）を実現するにあたり、外部バイナリ不要かつ試験仕様に忠実な実行エンジンが必要となった。
 - **決定**:
