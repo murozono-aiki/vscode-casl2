@@ -5,7 +5,18 @@
 
 ---
 
-## [Unreleased]
+## [1.1.0] - 2026-12-04 (Phase 2A〜2C・IDE機能・表示名刷新)
+
+### 追加・変更内容 (表示名刷新・バージョニング)
+- VS Code Marketplace の `NASM Language Support` との名称類似警告を解消するため、`displayName` を `CASL2 Language Support` から `IPA CASL2 & COMET2 Studio` へ変更し、`description` を最新機能に合わせて更新、`version` を `1.1.0` へ引き上げ（`package.json`, `package-lock.json`）
+- `AGENTS.md` に拡張機能変更時の SemVer バージョン更新ルールを明文化
+
+#### ADR-013: Marketplace 表示名変更（`IPA CASL2 & COMET2 Studio`）および継続的 SemVer バージョニング運用
+- **背景**: VS Code Marketplace 公開審査時に、既存の `NASM Language Support` と `displayName`（旧: `CASL2 Language Support`）が類似している旨のエラーが返却された。また Phase 2A〜2C・IDE 機能拡充を経た段階でバージョン管理ルールを明確にする必要があった。
+- **決定**:
+  1. 基本情報技術者試験（IPA FE）準拠の CASL2/COMET2 統合環境（編集＋シミュレータ＋DAPデバッガ＋Web版）であることを明瞭に表し、既存の `NASM Language Support` や `CASL2/COMET2` とも明確に区別できる **`IPA CASL2 & COMET2 Studio`** を新 `displayName` に採用する。
+  2. `1.1.0` を正式リリース版として `CHANGELOG.md` の `[Unreleased]` を統合し、今後の拡張機能変更では必ず SemVer に基づいてバージョンを更新するルールを `AGENTS.md` に定義する。
+- **影響・利点**: Marketplace 公開時の名称衝突を回避しつつ、拡張機能の提供価値を正確に伝え、リリース履歴の追跡性を向上できる。
 
 ### 追加・変更内容 (`uninitializedFill: "randomNonZero"` 追加)
 - `casl2.comet2.uninitializedFill` にコントロールされた乱数モード `"randomNonZero"` を追加（`src/casl2/types.ts`, `src/comet2/vm.ts`, `src/config.ts`, `src/comet2/debugSession.ts`, `package.json`）

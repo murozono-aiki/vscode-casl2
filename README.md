@@ -1,4 +1,4 @@
-# vscode-casl2 (CASL2 Language Support)
+# vscode-casl2 (IPA CASL2 & COMET2 Studio)
 
 IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visual Studio Code 拡張機能です。  
 `.cas` / `.casl` / `.casl2` ファイルに対して、シンタックスハイライト、定型スニペット、Tab / Shift+Tab による列位置揃え、ドキュメント／選択範囲の整形、およびリアルタイム構文診断（赤・黄の波線警告）を提供します。

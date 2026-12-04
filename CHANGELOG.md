@@ -2,7 +2,10 @@
 
 この拡張機能のリリース履歴です。詳細な設計決定記録（ADR）や開発ドキュメントは [GitHub リポジトリ](https://github.com/murozono-aiki/vscode-casl2) の `docs/records/CHANGELOG.md` を参照してください。
 
-## [Unreleased]
+## [1.1.0] - 2026-12-04
+
+### Changed
+- VS Code Marketplace 上での名称重複回避のため、`displayName` を `IPA CASL2 & COMET2 Studio` へ変更し、バージョンを `1.1.0` に更新
 
 ### Added
 - Phase 2A: IPA 仕様準拠の 2 パス CASL2 アセンブラおよび COMET2 仮想マシン実行エンジンを内蔵
