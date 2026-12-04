@@ -1,0 +1,55 @@
+# システムアーキテクチャ概要 (Architecture Overview)
+
+本ドキュメントでは、`vscode-casl2` の目的、MVPスコープ、採用技術スタック、およびモジュール構成について記述します。
+
+---
+
+## 1. システム目的・スコープ
+- **概要**:
+  - 基本情報技術者試験（FE）の CASL2 仕様に準拠したソースコード（`.cas` 等）を、デスクトップ版 Visual Studio Code 上で快適に記述・編集・整形するための拡張機能を提供する。
+  - シンタックスハイライト、定型スニペット、Tab / Shift+Tab キーによる列揃え、ドキュメント／選択範囲フォーマッタにより、ラベル部・命令コード部・オペランド部・注釈部の視認性と入力効率を向上させる。
+- **想定ユーザー**:
+  - 基本情報技術者試験の受験者、情報工学系・情報処理系の学生・学習者、教育・演習環境の指導者。
+- **対象範囲（MVP）**:
+  - `casl2` 言語登録・言語構成（`.cas`, `.casl`, `.casl2`）
+  - TextMate 文法によるシンタックスハイライト
+  - FE CASL2 仕様に基づくコードスニペット
+  - Tab / Shift+Tab による列位置揃えおよび整形コマンド / フォーマッタ
+  - `node-casl2-comet2/node-casl2`（MIT）の設計思想のうち試験仕様に適合する開発者体験・テスト分離パターンの取り込み
+- **対象外（Non-Goals / 後続フェーズ）**:
+  - デバッグ機能（DAP実装、ブレークポイント、ステップ実行、レジスタ・メモリインスペクタ）
+  - Web版 VSCode（`vscode.dev` / GitHub Codespaces 等のブラウザ実行環境）対応
+  - 試験仕様から外れる独自方言（`GR8` や拡張命令等）
+  - アセンブラおよび COMET2 仮想マシン実行エンジンの内蔵
+
+---
+
+## 2. 技術スタック
+
+| レイヤー / カテゴリ | 採用技術 | 選定理由・役割 |
+|---|---|---|
+| **言語・ランタイム** | TypeScript / Node.js (デスクトップ版 VS Code Extension Host) | 型安全性を確保しつつ VS Code 標準の拡張機能 API と高い親和性を持つため。 |
+| **拡張機能基盤** | Visual Studio Code Extension API (`^1.90.0`) | フォーマッタ・コマンド・キーバインド・設定スキーマ・OutputChannel を標準 UI に統合するため。 |
+| **構文強調・補完定義** | TextMate Grammar (`tmLanguage.json`), Language Configuration, Snippets JSON | 宣言的ファイルのみで高速・安定したハイライトとスニペット展開を実現するため。 |
+| **ランタイム外部依存** | なし（依存ゼロ） | 学習者環境に余計な外部依存を持ち込まず、攻撃面と保守コストを最小化するため。 |
+| **テスト・静的解析** | Node.js `node:test`, `@vscode/test-electron` + Mocha, ESLint | 純粋ロジックの高速単体テストと実 VS Code 上での結合テストを両立するため。 |
+
+---
+
+## 3. コンポーネント構成
+
+```mermaid
+graph TD
+    Manifest["拡張機能マニフェスト / 宣言的定義<br/>package.json / language-configuration.json<br/>syntaxes/casl2.tmLanguage.json / snippets/casl2.json"]
+    VSCodeHost["VS Code エディタ / コマンド / 設定UI"]
+    Adapter["VS Code アダプタ層<br/>src/extension.ts / src/config.ts / src/messages.ts"]
+    Domain["純粋ドメインロジック層 (VS Code 非依存)<br/>src/casl2/instructions.ts<br/>src/casl2/lineParser.ts<br/>src/casl2/formatter.ts<br/>src/casl2/tabAlignment.ts"]
+
+    VSCodeHost --> Manifest
+    VSCodeHost --> Adapter
+    Adapter --> Domain
+```
+
+- **宣言的定義層**: VS Code が拡張機能起動前または言語アクティブ化時に読み込む言語定義・TextMate 文法・スニペット・設定スキーマ・キーバインド。
+- **VS Code アダプタ層 (`src/extension.ts`, `src/config.ts`, `src/messages.ts`)**: `vscode` API（`TextEditor`, `TextEdit`, `OutputChannel`, `workspace.getConfiguration`）との橋渡し、日本語メッセージ管理、コンテキスト制御を担当する薄い層。
+- **純粋ドメインロジック層 (`src/casl2/*`)**: `vscode` API を一切 import しない純粋関数群。FE CASL2 命令テーブル、行パーサ、整形エンジン、Tab/Shift+Tab 列位置計算を担い、単体テストで直接検証可能とする。
