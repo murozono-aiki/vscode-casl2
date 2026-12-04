@@ -184,6 +184,11 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
       version: string;
       publisher: string;
       icon: string;
+      browser?: string;
+      capabilities?: {
+        virtualWorkspaces?: boolean;
+        untrustedWorkspaces?: { supported?: boolean };
+      };
       galleryBanner: { color: string; theme: string };
       dependencies: Record<string, string>;
       contributes: {
@@ -200,6 +205,9 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
     assert.equal(pkg.version, '1.0.0');
     assert.equal(pkg.publisher, 'riyoddoo');
     assert.equal(pkg.icon, 'images/icon.png');
+    assert.equal(pkg.browser, './dist/web/extension.js');
+    assert.equal(pkg.capabilities?.virtualWorkspaces, true);
+    assert.equal(pkg.capabilities?.untrustedWorkspaces?.supported, true);
     assert.equal(pkg.galleryBanner.theme, 'dark');
     assert.equal(pkg.contributes.configuration.properties['casl2.alignment.commentColumn'].default, 32);
     assert.equal(pkg.contributes.configuration.properties['casl2.alignment.indentStyle'], undefined);

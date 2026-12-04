@@ -374,4 +374,35 @@ suite('CASL2 VS Code Extension Integration Tests', () => {
       }
     }
   });
+
+  test('タブでインデントされた CASL2 ファイルを開いたとき既定でタブ幅 8 が設定され、手動変更は維持されること', async () => {
+    const editorCfg = vscode.workspace.getConfiguration('editor');
+    await editorCfg.update('tabSize', 4, vscode.ConfigurationTarget.Global);
+
+    try {
+      const doc = await vscode.workspace.openTextDocument({
+        language: 'casl2',
+        content: [
+          'MAIN\tSTART',
+          '\tLAD\tGR1,0',
+          '\tRET',
+          '\tEND',
+        ].join('\n'),
+      });
+      const editor = await vscode.window.showTextDocument(doc);
+      await new Promise<void>((resolve) => setTimeout(resolve, 100));
+
+      assert.equal(editor.options.insertSpaces, false);
+      assert.equal(editor.options.tabSize, 8);
+
+      // ユーザーが手動で「インデントの選択」を変更した場合は上書きしないこと
+      editor.options = { insertSpaces: true, tabSize: 4 };
+      await vscode.window.showTextDocument(doc);
+      await new Promise<void>((resolve) => setTimeout(resolve, 100));
+      assert.equal(editor.options.insertSpaces, true);
+      assert.equal(editor.options.tabSize, 4);
+    } finally {
+      await editorCfg.update('tabSize', undefined, vscode.ConfigurationTarget.Global);
+    }
+  });
 });

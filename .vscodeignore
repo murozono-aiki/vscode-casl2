@@ -6,6 +6,7 @@ out/test/**
 .gitignore
 AGENTS.md
 tsconfig.json
+tsconfig.web.json
 eslint.config.mjs
 **/*.map
 **/*.ts

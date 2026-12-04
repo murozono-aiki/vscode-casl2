@@ -24,7 +24,8 @@
   "categories": [
     "Programming Languages",
     "Formatters",
-    "Snippets"
+    "Snippets",
+    "Debuggers"
   ],
   "keywords": [
     "casl2",
@@ -38,6 +39,13 @@
     "onLanguage:casl2"
   ],
   "main": "./out/extension.js",
+  "browser": "./dist/web/extension.js",
+  "capabilities": {
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
   "contributes": {
     "languages": [
       {
@@ -312,14 +320,17 @@
     }
   },
   "scripts": {
-    "compile": "tsc -p ./",
+    "compile": "tsc -p ./ && npm run compile:web",
+    "compile:web": "esbuild src/extension.ts --bundle --outfile=dist/web/extension.js --external:vscode --format=cjs --platform=browser --target=es2022",
+    "package:web": "esbuild src/extension.ts --bundle --outfile=dist/web/extension.js --external:vscode --format=cjs --platform=browser --target=es2022 --minify",
     "watch": "tsc -watch -p ./",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && npm run typecheck:web",
+    "typecheck:web": "tsc -p tsconfig.web.json --noEmit",
     "lint": "eslint src",
     "test": "npm run compile && node --test out/test/unit/*.test.js",
     "test:unit": "npm run test",
     "test:ext": "npm run compile && node out/test/integration/runTest.js",
-    "vscode:prepublish": "npm run compile"
+    "vscode:prepublish": "tsc -p ./ && npm run package:web"
   },
   "dependencies": {},
   "devDependencies": {
@@ -328,6 +339,7 @@
     "@types/node": "^22.10.0",
     "@types/vscode": "^1.90.0",
     "@vscode/test-electron": "^2.4.1",
+    "esbuild": "^0.28.2",
     "eslint": "^9.18.0",
     "mocha": "^11.0.1",
     "typescript": "^5.7.3",

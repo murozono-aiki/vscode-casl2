@@ -1,7 +1,7 @@
-import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { formatCasl2Text } from './casl2/formatter';
 import { getCasl2Hover } from './casl2/hover';
+import { isTabIndentedCasl2Document } from './casl2/indentation';
 import {
   CASL2_SNIPPETS,
   renderCasl2SnippetBody,
@@ -12,7 +12,12 @@ import { AlignmentConfig } from './casl2/types';
 import { validateCasl2Document } from './casl2/validator';
 import { assembleCasl2, formatAssembleListing } from './comet2/assembler';
 import { Comet2Pseudoterminal, Comet2TerminalMode } from './comet2Terminal';
-import { loadAlignmentConfig, loadComet2Config, loadLabelScope } from './config';
+import {
+  loadAlignmentConfig,
+  loadComet2Config,
+  loadLabelScope,
+  resolveCasl2DefaultTabSize,
+} from './config';
 import {
   Casl2DebugAdapterDescriptorFactory,
   Casl2DebugConfigurationProvider,
@@ -20,6 +25,12 @@ import {
 import { MESSAGES } from './messages';
 
 const CASL2_SELECTOR: vscode.DocumentSelector = { language: 'casl2' };
+
+function getBaseName(pathOrUri: string): string {
+  const withoutQuery = pathOrUri.split(/[?#]/)[0] ?? '';
+  const parts = withoutQuery.split(/[\\/]/).filter((p) => p.length > 0);
+  return parts[parts.length - 1] ?? 'untitled.cas';
+}
 
 function computeLineEdits(
   document: vscode.TextDocument,
@@ -85,7 +96,7 @@ async function handleTabCommand(
     return;
   }
 
-  const config = loadAlignmentConfig(editor.document.uri, outputChannel, editor.options);
+  const config = loadAlignmentConfig(editor.document, outputChannel, editor.options);
   const nextSelections: vscode.Selection[] = new Array(editor.selections.length);
   const lineUpdates = new Map<number, { range: vscode.Range; newText: string }>();
 
@@ -165,18 +176,55 @@ export function activate(context: vscode.ExtensionContext): void {
   const diagnosticCollection = vscode.languages.createDiagnosticCollection('casl2');
   context.subscriptions.push(outputChannel, diagnosticCollection);
 
+  const initializedIndentDocUris = new Set<string>();
+
+  const applyInitialTabIndentIfNeeded = (editor: vscode.TextEditor | undefined): void => {
+    if (!editor || editor.document.languageId !== 'casl2') {
+      return;
+    }
+    const key = editor.document.uri.toString();
+    if (initializedIndentDocUris.has(key)) {
+      return;
+    }
+    initializedIndentDocUris.add(key);
+
+    if (isTabIndentedCasl2Document(editor.document.getText())) {
+      editor.options = {
+        insertSpaces: false,
+        tabSize: resolveCasl2DefaultTabSize(editor.document),
+      };
+    }
+  };
+
   for (const doc of vscode.workspace.textDocuments) {
     updateDiagnostics(doc, diagnosticCollection);
+  }
+  for (const editor of vscode.window.visibleTextEditors) {
+    applyInitialTabIndentIfNeeded(editor);
   }
 
   const openListener = vscode.workspace.onDidOpenTextDocument((doc) => {
     updateDiagnostics(doc, diagnosticCollection);
+    for (const editor of vscode.window.visibleTextEditors) {
+      if (editor.document.uri.toString() === doc.uri.toString()) {
+        applyInitialTabIndentIfNeeded(editor);
+      }
+    }
+  });
+  const visibleEditorsListener = vscode.window.onDidChangeVisibleTextEditors((editors) => {
+    for (const editor of editors) {
+      applyInitialTabIndentIfNeeded(editor);
+    }
+  });
+  const activeEditorListener = vscode.window.onDidChangeActiveTextEditor((editor) => {
+    applyInitialTabIndentIfNeeded(editor);
   });
   const changeListener = vscode.workspace.onDidChangeTextDocument((event) => {
     updateDiagnostics(event.document, diagnosticCollection);
   });
   const closeListener = vscode.workspace.onDidCloseTextDocument((doc) => {
     diagnosticCollection.delete(doc.uri);
+    initializedIndentDocUris.delete(doc.uri.toString());
   });
   const configListener = vscode.workspace.onDidChangeConfiguration((event) => {
     if (
@@ -201,7 +249,7 @@ export function activate(context: vscode.ExtensionContext): void {
                 (ed) => ed.document.uri.toString() === document.uri.toString()
               );
         const config = loadAlignmentConfig(
-          document.uri,
+          document,
           outputChannel,
           matchingEditor?.options
         );
@@ -248,7 +296,7 @@ export function activate(context: vscode.ExtensionContext): void {
       document: vscode.TextDocument,
       options: vscode.FormattingOptions
     ): vscode.TextEdit[] {
-      const config = loadAlignmentConfig(document.uri, outputChannel, options);
+      const config = loadAlignmentConfig(document, outputChannel, options);
       const lastLine = Math.max(0, document.lineCount - 1);
       return computeLineEdits(document, config, 0, lastLine, outputChannel);
     },
@@ -262,7 +310,7 @@ export function activate(context: vscode.ExtensionContext): void {
         range: vscode.Range,
         options: vscode.FormattingOptions
       ): vscode.TextEdit[] {
-        const config = loadAlignmentConfig(document.uri, outputChannel, options);
+        const config = loadAlignmentConfig(document, outputChannel, options);
         const { startLine, endLine } = resolveRangeLines(range);
         return computeLineEdits(document, config, startLine, endLine, outputChannel);
       },
@@ -276,7 +324,7 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.window.showInformationMessage(MESSAGES.noActiveCasl2Editor);
         return;
       }
-      const config = loadAlignmentConfig(editor.document.uri, outputChannel, editor.options);
+      const config = loadAlignmentConfig(editor.document, outputChannel, editor.options);
       const lastLine = Math.max(0, editor.document.lineCount - 1);
       const edits = computeLineEdits(editor.document, config, 0, lastLine, outputChannel);
       await applyTextEditsToEditor(editor, edits);
@@ -293,7 +341,7 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.window.showInformationMessage(MESSAGES.noActiveCasl2Editor);
         return;
       }
-      const config = loadAlignmentConfig(editor.document.uri, outputChannel, editor.options);
+      const config = loadAlignmentConfig(editor.document, outputChannel, editor.options);
       const mergedEdits = new Map<number, vscode.TextEdit>();
 
       for (const selection of editor.selections) {
@@ -342,7 +390,7 @@ export function activate(context: vscode.ExtensionContext): void {
     });
     const fileName = editor.document.isUntitled
       ? 'untitled.cas'
-      : path.basename(editor.document.fileName);
+      : getBaseName(editor.document.fileName || editor.document.uri.toString());
 
     if (program.errors.length > 0) {
       outputChannel.clear();
@@ -396,16 +444,17 @@ export function activate(context: vscode.ExtensionContext): void {
 
     const folder = vscode.workspace.getWorkspaceFolder(editor.document.uri);
     const cometCfg = loadComet2Config(editor.document.uri, outputChannel);
-    const programPath = editor.document.isUntitled
-      ? editor.document.uri.toString()
-      : editor.document.fileName;
+    const programPath =
+      editor.document.uri.scheme === 'file'
+        ? editor.document.fileName
+        : editor.document.uri.toString();
 
     await vscode.debug.startDebugging(
       folder,
       {
         type: 'casl2',
         request: 'launch',
-        name: `CASL2: ${path.basename(programPath)}`,
+        name: `CASL2: ${getBaseName(programPath)}`,
         program: programPath,
         stopOnEntry: true,
         labelScope: cometCfg.labelScope,
@@ -429,7 +478,7 @@ export function activate(context: vscode.ExtensionContext): void {
     });
     const fileName = editor.document.isUntitled
       ? 'untitled.cas'
-      : path.basename(editor.document.fileName);
+      : getBaseName(editor.document.fileName || editor.document.uri.toString());
 
     if (program.errors.length > 0) {
       outputChannel.clear();
@@ -452,6 +501,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     openListener,
+    visibleEditorsListener,
+    activeEditorListener,
     changeListener,
     closeListener,
     configListener,

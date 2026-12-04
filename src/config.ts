@@ -20,12 +20,12 @@ export interface Comet2RuntimeConfig {
  * 不正値がある場合はフォールバックして警告を出力する。
  */
 export function loadAlignmentConfig(
-  uri?: vscode.Uri,
+  scope?: vscode.ConfigurationScope,
   outputChannel?: vscode.OutputChannel,
   editorOptions?: EditorIndentOptions
 ): AlignmentConfig {
-  const cfg = vscode.workspace.getConfiguration('casl2', uri);
-  const editorCfg = vscode.workspace.getConfiguration('editor', uri);
+  const cfg = vscode.workspace.getConfiguration('casl2', scope);
+  const editorCfg = vscode.workspace.getConfiguration('editor', scope);
 
   const insertSpaces =
     typeof editorOptions?.insertSpaces === 'boolean'
@@ -54,6 +54,20 @@ export function loadAlignmentConfig(
     }
   }
   return config;
+}
+
+export function resolveCasl2DefaultTabSize(document: vscode.TextDocument): number {
+  const inspected = vscode.workspace.getConfiguration('editor', document).inspect<number>('tabSize');
+  const candidate =
+    inspected?.workspaceFolderLanguageValue ??
+    inspected?.workspaceLanguageValue ??
+    inspected?.globalLanguageValue ??
+    inspected?.defaultLanguageValue;
+
+  if (typeof candidate === 'number' && Number.isInteger(candidate) && candidate >= 1) {
+    return candidate;
+  }
+  return 8;
 }
 
 export function loadLabelScope(uri?: vscode.Uri): LabelScope {

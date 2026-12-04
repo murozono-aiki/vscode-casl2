@@ -19,6 +19,6 @@ export default tseslint.config(
     },
   },
   {
-    ignores: ['out/**', 'node_modules/**', '.vscode-test/**'],
+    ignores: ['out/**', 'dist/**', 'node_modules/**', '.vscode-test/**'],
   }
 );

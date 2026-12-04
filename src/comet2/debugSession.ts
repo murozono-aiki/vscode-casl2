@@ -94,6 +94,52 @@ function parseNumericInput(token: string): number | null {
   return null;
 }
 
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const hasB1 = i + 1 < bytes.length;
+    const hasB2 = i + 2 < bytes.length;
+    const b1 = hasB1 ? bytes[i + 1] : 0;
+    const b2 = hasB2 ? bytes[i + 2] : 0;
+    const triplet = (b0 << 16) | (b1 << 8) | b2;
+
+    out += BASE64_CHARS[(triplet >> 18) & 0x3f];
+    out += BASE64_CHARS[(triplet >> 12) & 0x3f];
+    out += hasB1 ? BASE64_CHARS[(triplet >> 6) & 0x3f] : '=';
+    out += hasB2 ? BASE64_CHARS[triplet & 0x3f] : '=';
+  }
+  return out;
+}
+
+function base64ToBytes(base64: string): Uint8Array {
+  const clean = base64.replace(/[^A-Za-z0-9+/=]/g, '');
+  if (clean.length === 0) {
+    return new Uint8Array(0);
+  }
+  const out: number[] = [];
+  for (let i = 0; i < clean.length; i += 4) {
+    const c0 = BASE64_CHARS.indexOf(clean[i] ?? 'A');
+    const c1 = BASE64_CHARS.indexOf(clean[i + 1] ?? 'A');
+    const ch2 = clean[i + 2] ?? '=';
+    const ch3 = clean[i + 3] ?? '=';
+    const c2 = ch2 === '=' ? 0 : BASE64_CHARS.indexOf(ch2);
+    const c3 = ch3 === '=' ? 0 : BASE64_CHARS.indexOf(ch3);
+    const triplet = (c0 << 18) | (c1 << 12) | (c2 << 6) | c3;
+
+    out.push((triplet >> 16) & 0xff);
+    if (ch2 !== '=') {
+      out.push((triplet >> 8) & 0xff);
+    }
+    if (ch3 !== '=') {
+      out.push(triplet & 0xff);
+    }
+  }
+  return Uint8Array.from(out);
+}
+
 /**
  * 純粋 TypeScript 製の Debug Adapter Protocol (DAP) デバッグセッション。
  * VS Code API に直接依存せず、Casl2DebugHost 経由で入出力・メッセージ送受信を行う。
@@ -820,7 +866,7 @@ export class Casl2DebugSession {
     const byteCount = typeof args.count === 'number' ? Math.max(0, Math.trunc(args.count)) : 0;
 
     const baseByteAddr = (baseWord * 2 + byteOffset) & 0x1ffff;
-    const buf = Buffer.alloc(byteCount);
+    const buf = new Uint8Array(byteCount);
     for (let i = 0; i < byteCount; i += 1) {
       const byteAddr = (baseByteAddr + i) & 0x1ffff;
       const wordAddr = (byteAddr >> 1) & 0xffff;
@@ -831,7 +877,7 @@ export class Casl2DebugSession {
     this.sendResponse(request, true, {
       address: `0x${formatHex4((baseByteAddr >> 1) & 0xffff)}`,
       unreadableBytes: 0,
-      data: buf.toString('base64'),
+      data: bytesToBase64(buf),
     });
   }
 
@@ -848,7 +894,7 @@ export class Casl2DebugSession {
     }
     const byteOffset = typeof args.offset === 'number' ? Math.trunc(args.offset) : 0;
     const rawData = typeof args.data === 'string' ? args.data : '';
-    const buf = Buffer.from(rawData, 'base64');
+    const buf = base64ToBytes(rawData);
 
     const baseByteAddr = (baseWord * 2 + byteOffset) & 0x1ffff;
     for (let i = 0; i < buf.length; i += 1) {
@@ -1028,7 +1074,7 @@ export class Casl2DebugSession {
         await this.executeOneMachineStep(io);
         iter += 1;
         if ((iter & 0xff) === 0) {
-          await new Promise<void>((resolve) => setImmediate(resolve));
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
         }
       }
 
@@ -1069,7 +1115,7 @@ export class Casl2DebugSession {
         }
         iter += 1;
         if ((iter & 0xff) === 0) {
-          await new Promise<void>((resolve) => setImmediate(resolve));
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
         }
       }
 
@@ -1101,7 +1147,7 @@ export class Casl2DebugSession {
         }
         iter += 1;
         if ((iter & 0xff) === 0) {
-          await new Promise<void>((resolve) => setImmediate(resolve));
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
         }
       }
 
