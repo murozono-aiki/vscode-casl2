@@ -86,7 +86,12 @@ export function loadComet2Config(
 
   const rawFill = cfg.get<string>('comet2.uninitializedFill');
   let uninitializedFill: UninitializedFill = 'zero';
-  if (rawFill === 'zero' || rawFill === 'ones' || rawFill === 'random') {
+  if (
+    rawFill === 'zero' ||
+    rawFill === 'ones' ||
+    rawFill === 'random' ||
+    rawFill === 'randomNonZero'
+  ) {
     uninitializedFill = rawFill;
   } else if (rawFill !== undefined && outputChannel) {
     outputChannel.appendLine(

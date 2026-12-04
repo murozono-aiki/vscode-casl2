@@ -65,6 +65,13 @@ export class Comet2VM {
     }
   }
 
+  private nextRandomUint16(): number {
+    if (this.prng) {
+      return this.prng.nextUint16();
+    }
+    return Math.floor(Math.random() * 65536) & 0xffff;
+  }
+
   private nextFillWord(): number {
     if (this.uninitializedFill === 'zero') {
       return 0x0000;
@@ -72,10 +79,14 @@ export class Comet2VM {
     if (this.uninitializedFill === 'ones') {
       return 0xffff;
     }
-    if (this.prng) {
-      return this.prng.nextUint16();
+    if (this.uninitializedFill === 'randomNonZero') {
+      let val = 0;
+      while (val === 0) {
+        val = this.nextRandomUint16();
+      }
+      return val;
     }
-    return Math.floor(Math.random() * 65536) & 0xffff;
+    return this.nextRandomUint16();
   }
 
   private nextFillFlags(): FlagRegister {
@@ -85,7 +96,14 @@ export class Comet2VM {
     if (this.uninitializedFill === 'ones') {
       return { of: 1, sf: 1, zf: 1 };
     }
-    const bits = this.nextFillWord();
+    const bits = this.nextRandomUint16();
+    if (this.uninitializedFill === 'randomNonZero') {
+      return {
+        of: 1,
+        sf: (bits & 0x02) !== 0 ? 1 : 0,
+        zf: (bits & 0x01) !== 0 ? 1 : 0,
+      };
+    }
     return {
       of: (bits & 0x04) !== 0 ? 1 : 0,
       sf: (bits & 0x02) !== 0 ? 1 : 0,

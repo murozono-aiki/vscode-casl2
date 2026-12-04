@@ -404,7 +404,9 @@ export class Casl2DebugSession {
 
     const labelScope: LabelScope = args.labelScope === 'local' ? 'local' : 'global';
     const uninitializedFill: UninitializedFill =
-      args.uninitializedFill === 'ones' || args.uninitializedFill === 'random'
+      args.uninitializedFill === 'ones' ||
+      args.uninitializedFill === 'random' ||
+      args.uninitializedFill === 'randomNonZero'
         ? args.uninitializedFill
         : 'zero';
     const maxSteps =

@@ -148,6 +148,44 @@ describe('Comet2VM (IPA COMET II 仮想マシン)', () => {
     const distinctRegs = new Set(Array.from(vmRand.gr));
     assert.ok(distinctRegs.size > 1);
     assert.notEqual(vmRand.memory[bufSym.address], vmRand.memory[bufSym.address + 1]);
+
+    const vmControlled = new Comet2VM(undefined, {
+      uninitializedFill: 'randomNonZero',
+      randomSeed: 42,
+    });
+    assert.equal(vmControlled.fr.of, 1);
+    for (let addr = 0; addr < vmControlled.memory.length; addr += 1) {
+      assert.notEqual(vmControlled.memory[addr], 0x0000);
+    }
+    for (let r = 0; r < 8; r += 1) {
+      assert.notEqual(vmControlled.gr[r], 0x0000);
+    }
+    assert.ok(new Set(Array.from(vmControlled.gr)).size > 1);
+
+    const vmLoadedControlled = new Comet2VM(prog, {
+      uninitializedFill: 'randomNonZero',
+      randomSeed: 99,
+    });
+    assert.equal(vmLoadedControlled.fr.of, 1);
+    assert.equal(vmLoadedControlled.memory[0x0000], 0x8100); // RET 命令自体は維持されること
+    for (let offset = 0; offset < 4; offset += 1) {
+      assert.notEqual(vmLoadedControlled.memory[bufSym.address + offset], 0x0000);
+    }
+    assert.notEqual(vmLoadedControlled.memory[0x1000], 0x0000);
+
+    const sfValues = new Set<number>();
+    const zfValues = new Set<number>();
+    for (let seed = 1; seed <= 30; seed += 1) {
+      const trial = new Comet2VM(prog, {
+        uninitializedFill: 'randomNonZero',
+        randomSeed: seed,
+      });
+      assert.equal(trial.fr.of, 1);
+      sfValues.add(trial.fr.sf);
+      zfValues.add(trial.fr.zf);
+    }
+    assert.deepEqual(sfValues, new Set([0, 1]));
+    assert.deepEqual(zfValues, new Set([0, 1]));
   });
 
   it('maxSteps 上限により無限ループを安全に停止できること', async () => {

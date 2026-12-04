@@ -111,7 +111,7 @@ export type LabelScope = 'global' | 'local';
 /**
  * COMET2 実行開始時・DS領域の未指定メモリ／レジスタの初期値方式
  */
-export type UninitializedFill = 'zero' | 'ones' | 'random';
+export type UninitializedFill = 'zero' | 'ones' | 'random' | 'randomNonZero';
 
 /**
  * 静的検証オプション

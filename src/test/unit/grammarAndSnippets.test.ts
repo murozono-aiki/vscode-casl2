@@ -197,7 +197,7 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
         commands: Array<{ command: string; title: string }>;
         keybindings: Array<{ command: string; when: string }>;
         configuration: {
-          properties: Record<string, { default: unknown }>;
+          properties: Record<string, { default: unknown; enum?: unknown[] }>;
         };
       };
     };
@@ -221,6 +221,10 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
     assert.equal(
       pkg.contributes.configuration.properties['casl2.comet2.uninitializedFill'].default,
       'zero'
+    );
+    assert.deepEqual(
+      pkg.contributes.configuration.properties['casl2.comet2.uninitializedFill'].enum,
+      ['zero', 'ones', 'random', 'randomNonZero']
     );
     assert.equal(
       pkg.contributes.configuration.properties['casl2.comet2.maxSteps'].default,
