@@ -1,0 +1,94 @@
+# vscode-casl2
+
+IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visual Studio Code 拡張機能です。  
+`.cas` / `.casl` / `.casl2` ファイルに対して、シンタックスハイライト、定型スニペット、Tab / Shift+Tab による列位置揃え、およびドキュメント／選択範囲の整形機能を提供します。
+
+---
+
+## 主な機能
+
+1. **言語登録・言語構成 (`casl2`)**
+   - 対象拡張子: `.cas`, `.casl`, `.casl2`
+   - 行コメント記号 `;` の登録（コメント切替ショートカット対応）
+   - 単一引用符 `'` の自動閉じおよび単語境界定義
+2. **シンタックスハイライト**
+   - 機械語命令（28命令）、アセンブラ命令／擬似命令（`START`, `END`, `DS`, `DC`）、マクロ命令（`IN`, `OUT`, `RPUSH`, `RPOP`）の強調表示
+   - 汎用レジスタ（`GR0`〜`GR7`）、10進／16進（`#`）・文字（`'...'`）定数、リテラル接頭辞 `=`、ラベル、注釈（`;`）の識別
+   - 閉じられていない文字列リテラル（例: `'ABC`）の警告ハイライト
+3. **コードスニペット**
+   - `start`（`START`〜`RET`〜`END`）、`sub`（`RPUSH`/`RPOP` 付きサブルーチン）、`rpush`、`in`、`out`、`io`、`dc`、`dcs`、`ds`、`cmp`、`cpl`、`loop`、`call`
+4. **Tab / Shift+Tab による列位置揃え**
+   - ラベル部・命令コード部・オペランド部・注釈部の列開始位置へ `Tab` / `Shift+Tab` で移動・整列
+   - スニペット展開中・補完候補表示中・複数行選択時は VS Code 標準の動作を優先
+5. **ドキュメント／選択範囲の整形（フォーマット）**
+   - スペースとタブが混在した行を設定ルールに従って整列
+   - 文字列リテラル（`'...'`、`''` エスケープを含む）や注釈（`;` 以降）の内容は改変せずに保護
+   - 未閉じ文字リテラルなど解釈不能な行は破壊せずスキップし、出力チャネル `CASL2` に警告を記録
+
+---
+
+## 対応仕様と参考実装について
+
+- **基本情報技術者試験（FE）CASL2 準拠**
+  - 機械語命令 28 個、擬似命令 4 個（`START`, `END`, `DS`, `DC`）、マクロ命令 4 個（`IN`, `OUT`, `RPUSH`, `RPOP`）、汎用レジスタ `GR0`〜`GR7` のみを標準仕様として扱います。
+  - 無条件分岐は `JUMP` とし、試験仕様にない `GR8` 等の独自拡張は取り込んでいません。
+- **参考リポジトリ**
+  - [`node-casl2-comet2/node-casl2`](https://github.com/node-casl2-comet2/node-casl2)（MIT ライセンス）の命令語彙分類・日本語設定説明・コアロジックと UI の分離思想・テスト構成を参考に設計しています。
+
+---
+
+## 非対応範囲（今後のフェーズ予定）
+
+初期リリース（v0.1.0）では静的編集支援に集中しているため、以下は対象外です。
+
+- **デバッグ機能**（ブレークポイント、ステップ実行、レジスタ `PR` / `SP` / `FR`・メモリインスペクタ、DAP 実装）
+- **COMET2 仮想マシン実行・アセンブラ内蔵**
+- **Web 版 VS Code**（`vscode.dev` / ブラウザ実行環境）
+
+---
+
+## コマンド一覧
+
+| コマンド ID | 表示名 | 説明 |
+|---|---|---|
+| `casl2.formatDocument` | `CASL2: ドキュメントを整形` | 開いている CASL2 ファイル全体を整形します。 |
+| `casl2.formatSelection` | `CASL2: 選択範囲を整形` | 選択中の行範囲のみを整形します。 |
+| `casl2.tabAlign` | `CASL2: 次の列位置へ揃える (Tab)` | 次の列位置（命令・オペランド・注釈）へ揃えます。 |
+| `casl2.shiftTabAlign` | `CASL2: 前の列位置へ戻す (Shift+Tab)` | 前の列位置へ戻します。 |
+
+---
+
+## 設定項目 (`settings.json`)
+
+| 設定キー | 型 | 既定値 | 説明 |
+|---|---|---|---|
+| `casl2.alignment.labelColumn` | `integer` | `0` | ラベル部の開始列位置（0始まり） |
+| `casl2.alignment.opcodeColumn` | `integer` | `8` | 命令コード部の開始列位置 |
+| `casl2.alignment.operandColumn` | `integer` | `16` | オペランド部の開始列位置 |
+| `casl2.alignment.commentColumn` | `integer` | `32` | 注釈部（`;`）の開始列位置 |
+| `casl2.alignment.minSeparatorSpaces` | `integer` | `1` | 列位置超過時の最小区切り空白数 |
+| `casl2.alignment.indentStyle` | `"spaces" \| "tabs"` | `"spaces"` | 列揃えに使う文字種別 |
+| `casl2.alignment.tabSize` | `integer` | `8` | 列幅計算・タブ整形時のタブ幅 |
+| `casl2.alignment.preserveCommentOnlyLines` | `boolean` | `true` | `;` で始まる注釈のみ行の先頭インデント保持有無 |
+| `casl2.tabAlignment.enabled` | `boolean` | `true` | Tab / Shift+Tab 列揃え支援の有効／無効 |
+
+> [!NOTE]
+> 不正な数値（負数・0）や列順序が逆転した設定値が指定された場合、拡張機能は安全なデフォルト値へ自動的にフォールバックし、出力チャネル `CASL2` に警告を記録します。
+
+---
+
+## 開発・テスト
+
+```bash
+npm install
+npm run typecheck   # TypeScript 型チェック
+npm run lint        # ESLint 静的解析
+npm test            # 純粋ロジック・文法・スニペットの単体テスト
+npm run test:ext    # VS Code Extension Host 上での結合テスト
+```
+
+詳細な設計資料・仕様整理は [`docs/README.md`](./docs/README.md) を参照してください。
+
+## ライセンス
+
+[MIT License](./LICENSE)

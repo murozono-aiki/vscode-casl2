@@ -12,12 +12,16 @@
 
 ---
 
-## [0.1.0] - 初期セットアップ
+## [0.1.0] - 2026-12-04 (MVP 実装完了)
 
 ### 変更内容
 - パブリック MIT リポジトリ（`vscode-casl2`）の初期化および `.gitignore` の設定
-- プロジェクト初期ドキュメント構造（`/docs`）のセットアップ
-- エージェント行動規範（`AGENTS.md`）の策定
+- プロジェクト初期ドキュメント構造（`/docs`）およびエージェント行動規範（`AGENTS.md`）の整備
+- `casl2` 言語登録（`.cas`, `.casl`, `.casl2`）、`language-configuration.json`、TextMate 文法 (`syntaxes/casl2.tmLanguage.json`)、FE CASL2 スニペット (`snippets/casl2.json`) の実装
+- IPA FE CASL2 準拠の純粋ドメインロジック（`src/casl2/instructions.ts`, `lineParser.ts`, `formatter.ts`, `tabAlignment.ts`）の実装
+- VS Code アダプタ層（フォーマッタ、範囲フォーマッタ、`Tab` / `Shift+Tab` 列揃えコマンド、設定検証・フォールバック、日本語 `OutputChannel` 通知）の実装
+- 単体テスト（28件）および VS Code Extension Host 結合テストの実装
+- `README.md` の整備
 
 ### 設計決定 (ADR)
 
