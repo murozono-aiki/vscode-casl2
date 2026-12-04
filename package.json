@@ -1,10 +1,19 @@
 {
   "name": "vscode-casl2",
-  "displayName": "CASL2 言語サポート",
-  "description": "基本情報技術者試験（FE）のCASL2仕様に準拠したシンタックスハイライト・スニペット・Tab列揃え・コード整形を提供するVS Code拡張機能です。",
+  "displayName": "CASL2 Language Support",
+  "description": "基本情報技術者試験（FE）のCASL2仕様に準拠したシンタックスハイライト・スニペット・Tab列揃え・コード整形・リアルタイム構文診断を提供するVS Code拡張機能です。",
   "version": "0.1.0",
   "publisher": "riyoddoo",
   "license": "MIT",
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#1E293B",
+    "theme": "dark"
+  },
+  "homepage": "https://github.com/murozono-aiki/vscode-casl2#readme",
+  "bugs": {
+    "url": "https://github.com/murozono-aiki/vscode-casl2/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/murozono-aiki/vscode-casl2.git"
@@ -112,7 +121,7 @@
         },
         "casl2.alignment.commentColumn": {
           "type": "integer",
-          "default": 32,
+          "default": 28,
           "minimum": 3,
           "description": "注釈部（;）の開始列位置を指定します。"
         },
@@ -151,6 +160,11 @@
           "type": "boolean",
           "default": true,
           "description": "CASL2ファイル編集時の Tab / Shift+Tab による列位置揃え支援を有効にします。"
+        },
+        "casl2.diagnostics.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "IPA 基本情報技術者試験 CASL2 仕様に基づく構文・ラベル・オペランドのリアルタイム診断（波線警告）を有効にします。"
         }
       }
     },
