@@ -8,7 +8,7 @@
 - Phase 2A: IPA 仕様準拠の 2 パス CASL2 アセンブラおよび COMET2 仮想マシン実行エンジンを内蔵
 - VS Code 統合ターミナル上で動作する「COMET2 でアセンブルして実行」および対話型シミュレータ `comet>`（`r`, `s`, `b`, `i`, `d`, `p`, `du`, `st`, `j`, `m`, `di`, `h`, `q`）を追加
 - アセンブル詳細リスト表示コマンド（`casl2.assembleListing`）を追加
-- ラベルスコープ設定（`casl2.assembler.labelScope`: `"global"` 既定 / `"local"`）、未指定レジスタ・`DS` 領域初期値設定（`casl2.comet2.uninitializedFill`: `"zero"` / `"ones"` / `"random"`）、最大ステップ数設定（`casl2.comet2.maxSteps`）、ダンプ行数設定（`casl2.comet2.dumpLines`: 既定 `16` 行）を追加
+- ラベルスコープ設定（`casl2.assembler.labelScope`: `"global"` 既定 / `"local"`）、未指定レジスタ・`DS` 領域初期値設定（`casl2.comet2.uninitializedFill`: `"zero"` / `"ones"` / `"random"` / `"randomNonZero"`）、最大ステップ数設定（`casl2.comet2.maxSteps`）、ダンプ行数設定（`casl2.comet2.dumpLines`: 既定 `16` 行）を追加
 - `du` / `st` コマンドの語数指定拡張（`du #0010 128`, `st 64`）および `p` / `s` のフラグレジスタ表示を `FR ... <OSZ>` 形式へ拡張
 - Phase 2B: VS Code インライン Debug Adapter Protocol (DAP) デバッガ（デバッグ構成タイプ `casl2`、コマンド `casl2.debug`、ブレークポイント設定・スナップ、`F5`/`next`/`stepIn`/`stepOut`/`continue`/`pause`、マクロ命令の 1 行単位ステップ、`CALL`/`RET` コールスタック、レジスタ・ラベル・スタックの参照・編集、ホバー／REPL 評価、メモリ読み書き、`IN`/`OUT` 入出力）を追加
 - タブインデント主体の CASL2 ファイルを開いた際に初回表示で自動的かつ非破壊に「タブ使用・タブ幅 8（`[casl2]` 既定値）」を設定する機能を追加

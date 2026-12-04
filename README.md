@@ -89,7 +89,7 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
 | `casl2.diagnostics.enabled` | `boolean` | `true` | IPA FE CASL2 仕様に基づくリアルタイム構文診断（波線表示）の有効／無効 |
 | `casl2.hover.enabled` | `boolean` | `true` | 命令コード・レジスタ・ラベルへのホバー情報表示の有効／無効 |
 | `casl2.assembler.labelScope` | `"global" \| "local"` | `"global"` | ラベル名前空間（`"global"`: ファイル全体共通 / `"local"`: `START`〜`END` 単位） |
-| `casl2.comet2.uninitializedFill` | `"zero" \| "ones" \| "random"` | `"zero"` | 未指定レジスタ・フラグ・`DS` 領域・未使用メモリの初期値（`0` / `FFFF` / 乱数） |
+| `casl2.comet2.uninitializedFill` | `"zero" \| "ones" \| "random" \| "randomNonZero"` | `"zero"` | 未指定レジスタ・フラグ・`DS` 領域・未使用メモリの初期値（`0` / `FFFF` / 疑似乱数 / 非ゼロ疑似乱数＋`OF=1` 固定） |
 | `casl2.comet2.maxSteps` | `integer` | `100000` | 連続実行時の無限ループ防止用最大ステップ数 |
 | `casl2.comet2.dumpLines` | `integer` | `16` | `du` / `st` コマンドで語数省略時に表示する既定の行数（1行8語、16行 = 128語） |
 

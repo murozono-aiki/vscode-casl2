@@ -7,6 +7,14 @@
 
 ## [Unreleased]
 
+### 追加・変更内容 (`uninitializedFill: "randomNonZero"` 追加)
+- `casl2.comet2.uninitializedFill` にコントロールされた乱数モード `"randomNonZero"` を追加（`src/casl2/types.ts`, `src/comet2/vm.ts`, `src/config.ts`, `src/comet2/debugSession.ts`, `package.json`）
+
+#### ADR-012: 未指定領域・レジスタ向けコントロールされた非ゼロ疑似乱数モード (`randomNonZero`) の導入
+- **背景**: 従来の `"random"` モードでは、乱数の結果として `#0000` や `OF=0` が偶然選ばれる場合があり、「未初期化参照やオーバーフローフラグクリア漏れバグ」を確実に検出する演習用途としては不十分なケースがあった。
+- **決定**: 既存の `"random"`（0〜65535 の疑似乱数）を残したまま、新たに `"randomNonZero"` を追加し、汎用レジスタ（`GR0`〜`GR7`）と未初期化メモリ・`DS` 領域の 16 ビットすべてについて `#0000` を除外（少なくとも 1 ビットが必ず `1` となる `#0001`〜`#FFFF` の疑似乱数）し、かつフラグレジスタの `OF` ビットを必ず `1`（`SF`/`ZF` はランダム）で初期化する。
+- **影響・利点**: 初期化忘れ（ゼロ前提のコードやフラグ前提の分岐）による不具合を実行テストで確実に表面化できるようになった。
+
 ### 追加・変更内容 (IDE 言語支援拡充・CASL2-E004)
 - ラベル省略行の先頭空白欠如エラー `CASL2-E004` の追加（`src/casl2/validator.ts`）
 - 純粋シンボル・折りたたみ解析モジュール `src/casl2/symbols.ts` の実装（`labelScope` 対応の定義移動・全参照検索・read/write ハイライト・安全な名前変更・階層アウトライン・折りたたみ、および `hover.ts` の `labelScope` 連動）
