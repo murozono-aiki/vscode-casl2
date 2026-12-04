@@ -15,9 +15,9 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
    - 機械語命令（28命令）、アセンブラ命令／擬似命令（`START`, `END`, `DS`, `DC`）、マクロ命令（`IN`, `OUT`, `RPUSH`, `RPOP`）の強調表示
    - 汎用レジスタ（`GR0`〜`GR7`）、10進／16進（`#`）・文字（`'...'`）定数、リテラル接頭辞 `=`、ラベル、注釈（`;`）の識別
    - 閉じられていない文字列リテラル（例: `'ABC`）の警告ハイライト
-3. **コードスニペット（`indentStyle` 連動）**
+3. **コードスニペット（VS Code「インデントの選択」連動）**
    - `start`（`START`〜`RET`〜`END`）、`sub`（`RPUSH`/`RPOP` 付きサブルーチン）、`rpush`、`in`、`out`、`io`、`dc`、`dcs`、`ds`、`cmp`、`cpl`、`loop`、`call`
-   - `casl2.alignment.indentStyle` が `"tabs"` の場合はタブ文字（`\t`）、`"spaces"` の場合はスペースで列位置を揃えて展開します
+   - VS Code ステータスバー右下の「インデントの選択」（スペース／タブ、タブサイズ）に応じて、タブ文字（`\t`）またはスペースで列位置を揃えて展開します
 4. **Tab / Shift+Tab による列位置揃え**
    - ラベル部・命令コード部・オペランド部・注釈部の列開始位置へ `Tab` / `Shift+Tab` で移動・整列
    - スニペット展開中・補完候補表示中・複数行選択時は VS Code 標準の動作を優先
@@ -45,7 +45,7 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
 
 ## 非対応範囲（今後のフェーズ予定）
 
-初期リリース（v0.1.0）では静的編集支援に集中しているため、以下は対象外です。
+v1.0.0 時点では静的編集支援に集中しているため、以下は対象外です（今後のフェーズで順次検討予定）。
 
 - **デバッグ機能**（ブレークポイント、ステップ実行、レジスタ `PR` / `SP` / `FR`・メモリインスペクタ、DAP 実装）
 - **COMET2 仮想マシン実行・アセンブラ内蔵**
@@ -73,12 +73,14 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
 | `casl2.alignment.operandColumn` | `integer` | `16` | オペランド部の開始列位置 |
 | `casl2.alignment.commentColumn` | `integer` | `32` | 注釈部（`;`）の開始列位置 |
 | `casl2.alignment.minSeparatorSpaces` | `integer` | `1` | 列位置超過時の最小区切り空白数 |
-| `casl2.alignment.indentStyle` | `"spaces" \| "tabs"` | `"spaces"` | 列揃えに使う文字種別 |
-| `casl2.alignment.tabSize` | `integer` | `8` | 列幅計算・タブ整形時のタブ幅 |
 | `casl2.alignment.preserveCommentOnlyLines` | `boolean` | `true` | `;` で始まる注釈のみ行の先頭インデント保持有無 |
 | `casl2.tabAlignment.enabled` | `boolean` | `true` | Tab / Shift+Tab 列揃え支援の有効／無効 |
 | `casl2.diagnostics.enabled` | `boolean` | `true` | IPA FE CASL2 仕様に基づくリアルタイム構文診断（波線表示）の有効／無効 |
 | `casl2.hover.enabled` | `boolean` | `true` | 命令コード・レジスタ・ラベルへのホバー情報表示の有効／無効 |
+
+> [!TIP]
+> **スペース／タブおよびタブ幅の切り替え（インデントの選択）**  
+> 列揃え・ドキュメント整形・スニペット展開で使用する文字種別（スペース／タブ）とタブ幅は、VS Code 右下のステータスバーにある **「インデントの選択（スペース: 8 / タブサイズ: 8）」**（`editor.insertSpaces` / `editor.tabSize`）に連動します。CASL2 ファイルの既定値は **スペース・幅 8** です。
 
 > [!NOTE]
 > 不正な数値（負数・0）や列順序が逆転した設定値が指定された場合、拡張機能は安全なデフォルト値へ自動的にフォールバックし、出力チャネル `CASL2` に警告を記録します。

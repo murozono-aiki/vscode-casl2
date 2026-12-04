@@ -13,7 +13,7 @@
 - **対象範囲（MVP）**:
   - `casl2` 言語登録・言語構成（`.cas`, `.casl`, `.casl2`）
   - TextMate 文法によるシンタックスハイライト
-  - FE CASL2 仕様に基づく動的コードスニペット（`indentStyle` に連動してスペース／タブ切替）
+  - FE CASL2 仕様に基づく動的コードスニペット（VS Code「インデントの選択」に連動してスペース／タブ切替）
   - Tab / Shift+Tab による列位置揃えおよび整形コマンド / フォーマッタ
   - IPA FE CASL2 仕様に基づくリアルタイム構文・ラベル・オペランド診断（`DiagnosticCollection`）
   - 命令コード・汎用レジスタ・定義済みラベルのホバー情報表示（`HoverProvider`）

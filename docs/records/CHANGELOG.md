@@ -7,12 +7,26 @@
 
 ## [Unreleased]
 
+### 変更予定 / 作業中
+- 次期フェーズ（COMET2 仮想マシン実行・DAP デバッガ・Web 版 VS Code 対応）の設計検討
+
+---
+
+## [1.0.0] - 2026-12-04 (v1.0.0 リリース準備完了)
+
 ### 追加・変更内容
 - IPA 基本情報技術者試験（FE）CASL2 仕様に基づくリアルタイム構文・ラベル・オペランド静的診断機能（`src/casl2/validator.ts`、設定 `casl2.diagnostics.enabled`）の実装
 - 0オペランド命令（`RET`, `NOP`, `END`, `RPUSH`, `RPOP`）直後の `Tab` で注釈列へ直接移動するよう改善（`casl2.alignment.commentColumn` 既定値は標準8桁タブ境界に合わせて `32` を維持）
-- `casl2.alignment.indentStyle: "tabs"` に連動した動的スニペット生成（`src/casl2/snippets.ts` + `CompletionItemProvider` + `editor.options` 同期）の実装
+- VS Code 標準の「インデントの選択」（`editor.insertSpaces` / `editor.tabSize`）と `casl2` 列揃え・動的スニペット（`src/casl2/snippets.ts` + `CompletionItemProvider`）を統合し、拡張機能独自の重複設定（`indentStyle` / `tabSize`）を廃止
 - 命令・レジスタ・定義済みラベルのホバー情報表示機能（`src/casl2/hover.ts` + `HoverProvider`、設定 `casl2.hover.enabled`）の実装
-- Marketplace 向けメタデータ（`displayName: "CASL2 Language Support"`, `icon: "images/icon.png"`, `galleryBanner` ダークテーマ, `homepage`/`bugs`, ルート `CHANGELOG.md`）の整備
+- Marketplace 向けメタデータ（`version: "1.0.0"`, `displayName: "CASL2 Language Support"`, `icon: "images/icon.png"`, `galleryBanner` ダークテーマ, `homepage`/`bugs`, ルート `CHANGELOG.md`）の整備
+
+### 設計決定 (ADR)
+
+#### ADR-007: VS Code 標準「インデントの選択」への統合と v1.0.0 確定
+- **背景**: 拡張機能独自の `casl2.alignment.indentStyle` / `casl2.alignment.tabSize` を持つと、VS Code 右下のステータスバーにある標準「インデントの選択（スペース / タブ、タブサイズ）」と設定が二重化し、ユーザーが直感的に切り替えづらい課題があった。
+- **決定**: 拡張機能固有の `indentStyle` / `tabSize` 設定項目を削除し、`src/config.ts` が `vscode.FormattingOptions` / `editor.options`（および `editor.insertSpaces` / `editor.tabSize`）を直接参照するよう統一する（`[casl2]` 既定値はスペース・幅 `8`）。これにより、整形・Tab 揃え・動的スニペットのすべてがステータスバーの「インデントの選択」1箇所で即座に切り替わる。また、編集支援機能の完成に伴いバージョンを `1.0.0` とする。
+- **影響・利点**: VS Code 本来の UI・操作体系と完全に調和し、学習者にとっても設定の迷いがなくなる。
 
 #### ADR-005: 0オペランド命令Tab挙動・リアルタイム診断とMarketplace公開準備
 - **背景**: オペランドを持たない命令での不要な2回Tabの解消、および試験仕様違反（ラベル規則・`GR8`・`GR0`指標レジスタ・オペランド誤り等）の即時フィードバックが求められた。また、Marketplace公開を見据えたアイコン・メタデータ整備が必要となった。

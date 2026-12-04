@@ -51,7 +51,7 @@
 
 ### 1.5 ホバー解説・動的スニペット（`src/casl2/hover.ts`, `src/casl2/snippets.ts`）
 - ホバー解説: 全36命令の書式・機能・フラグ変化（`OF`/`SF`/`ZF`）、汎用レジスタ `GR0`〜`GR7` の制約（`GR0` の指標指定不可および `RPUSH`/`RPOP` 対象外を含む）、ファイル内で定義されたラベルの定義行を表示。
-- 動的スニペット: `casl2.alignment.indentStyle`（`spaces` / `tabs`）および列開始位置に応じて `\t` または空白を動的に生成し、VS Code の `editor.options.insertSpaces` 同期と合わせてタブ／スペース展開を両立。
+- 動的スニペット: VS Code 標準の「インデントの選択」（`editor.insertSpaces` / `editor.tabSize`）および列開始位置に応じて `\t` または空白を動的に生成。
 
 ---
 

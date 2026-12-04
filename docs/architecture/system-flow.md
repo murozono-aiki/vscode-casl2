@@ -67,7 +67,7 @@ sequenceDiagram
   - 文字列リテラル（`'...'`、`''` エスケープを含む）および注釈（`;` 以降）の内部文字列は改変しません。
   - 空行および `preserveCommentOnlyLines: true` 時の注釈のみ行は既存のインデント構造を尊重します。
   - 編集・オープン・設定変更イベントに応じて `validator.ts` がドキュメント全体を静的検証し、`DiagnosticCollection` 経由で赤・黄の波線を表示します。
-  - `casl2.alignment.indentStyle` / `tabSize` に応じて `editor.options`（`insertSpaces` / `tabSize`）を同期し、`CompletionItemProvider`（動的スニペット）でもタブ／スペースの設定に従って展開します。
+  - VS Code の「インデントの選択」（`editor.options.insertSpaces` / `tabSize` および `FormattingOptions`）を `config.ts` 経由で読み込み、整形・Tab 揃え・動的スニペット（`CompletionItemProvider`）のすべてでタブ／スペースとタブ幅を一致させます。
   - `HoverProvider` は `hover.ts` を呼び出し、命令の書式・フラグ変化・レジスタ仕様・定義済みラベルをホバー表示します（文字列・注釈内は対象外）。
 - **例外・境界値ハンドリング**:
   - **未閉じ文字リテラル（例: `'ABC`）や不正記号開始行**: 例外をスローせず、該当行を破壊的に変更しないよう原文のままスキップし、`DiagnosticItem` として記録した上で `OutputChannel` に日本語警告を出力します。
