@@ -32,9 +32,9 @@ suite('CASL2 VS Code Extension Integration Tests', () => {
 
     await vscode.commands.executeCommand('casl2.formatDocument');
     const expected = [
-      'MAIN    START               ; start',
-      '        LD      GR1,VAL     ; load',
-      "MSG     DC      'A   B'     ; lit",
+      'MAIN    START                   ; start',
+      '        LD      GR1,VAL         ; load',
+      "MSG     DC      'A   B'         ; lit",
       '        END',
     ].join('\n');
     assert.equal(editor.document.getText(), expected);
@@ -122,6 +122,86 @@ suite('CASL2 VS Code Extension Integration Tests', () => {
 
     const validDiags = vscode.languages.getDiagnostics(validDoc.uri);
     assert.equal(validDiags.length, 0);
+  });
+
+  test('indentStyle: "tabs" 設定時に動的スニペットがタブ文字で展開されること', async () => {
+    const cfg = vscode.workspace.getConfiguration('casl2');
+    await cfg.update('alignment.indentStyle', 'tabs', vscode.ConfigurationTarget.Global);
+    try {
+      const doc = await vscode.workspace.openTextDocument({
+        language: 'casl2',
+        content: '',
+      });
+      const editor = await vscode.window.showTextDocument(doc);
+
+      const list = await vscode.commands.executeCommand<vscode.CompletionList>(
+        'vscode.executeCompletionItemProvider',
+        doc.uri,
+        new vscode.Position(0, 0)
+      );
+      const startItem = list.items.find((item) => item.label === 'start');
+      const subItem = list.items.find((item) => item.label === 'sub');
+      assert.ok(startItem && startItem.insertText instanceof vscode.SnippetString);
+      assert.ok(subItem && subItem.insertText instanceof vscode.SnippetString);
+      assert.ok(subItem.insertText.value.includes('\tRPUSH\t\t\t; レジスタ退避'));
+
+      await editor.insertSnippet(startItem.insertText, new vscode.Position(0, 0));
+      assert.equal(
+        editor.document.getText().replace(/\r\n/g, '\n'),
+        'MAIN\tSTART\t\n\tNOP\n\tRET\n\tEND'
+      );
+    } finally {
+      await cfg.update('alignment.indentStyle', undefined, vscode.ConfigurationTarget.Global);
+    }
+  });
+
+  test('HoverProvider が命令・レジスタ・ラベルの情報を返し、注釈内では返さないこと', async () => {
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'casl2',
+      content: [
+        'MAIN    START',
+        '        ADDA    GR1,VAL         ; ADDA comment',
+        '        PUSH    0,GR0',
+        '        RET',
+        'VAL     DC      10',
+        '        END',
+      ].join('\n'),
+    });
+    await vscode.window.showTextDocument(doc);
+
+    const addaHovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+      'vscode.executeHoverProvider',
+      doc.uri,
+      new vscode.Position(1, 9)
+    );
+    assert.ok(addaHovers.length > 0);
+    const addaText = (addaHovers[0].contents[0] as vscode.MarkdownString).value;
+    assert.ok(addaText.includes('ADDA') && addaText.includes('算術加算'));
+
+    const gr0Hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+      'vscode.executeHoverProvider',
+      doc.uri,
+      new vscode.Position(2, 19)
+    );
+    assert.ok(gr0Hovers.length > 0);
+    const gr0Text = (gr0Hovers[0].contents[0] as vscode.MarkdownString).value;
+    assert.ok(gr0Text.includes('GR0') && gr0Text.includes('不可'));
+
+    const valHovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+      'vscode.executeHoverProvider',
+      doc.uri,
+      new vscode.Position(1, 21)
+    );
+    assert.ok(valHovers.length > 0);
+    const valText = (valHovers[0].contents[0] as vscode.MarkdownString).value;
+    assert.ok(valText.includes('VAL') && valText.includes('5行目'));
+
+    const commentHovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+      'vscode.executeHoverProvider',
+      doc.uri,
+      new vscode.Position(1, 35)
+    );
+    assert.equal(commentHovers.length, 0);
   });
 
   test('vscode.executeFormatDocumentProvider と不正設定フォールバックが動作すること', async () => {

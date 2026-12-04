@@ -20,9 +20,9 @@ describe('formatter (ドキュメント整形・例外・境界値)', () => {
     const res = formatCasl2Text(input);
     assert.equal(res.diagnostics.length, 0);
     assert.deepEqual(res.formattedLines, [
-      'MAIN    START               ; 開始',
-      '        LD      GR1,VAL     ; ロード',
-      "MSG     DC      'A   B ; C' ; リテラル保護",
+      'MAIN    START                   ; 開始',
+      '        LD      GR1,VAL         ; ロード',
+      "MSG     DC      'A   B ; C'     ; リテラル保護",
       '        RET',
       'VAL     DC      10',
       '        END',
@@ -32,7 +32,7 @@ describe('formatter (ドキュメント整形・例外・境界値)', () => {
   it('tabs モードでタブ文字を優先して列位置を揃えられること', () => {
     const input = 'MAIN   LD  GR1,GR2 ; copy';
     const res = formatCasl2Text(input, { indentStyle: 'tabs', tabSize: 8 });
-    assert.equal(res.formattedText, 'MAIN\tLD\tGR1,GR2\t    ; copy');
+    assert.equal(res.formattedText, 'MAIN\tLD\tGR1,GR2\t\t; copy');
   });
 
   it('CRLF 改行コードと選択範囲部分整形を正しく保持すること', () => {
@@ -82,7 +82,7 @@ describe('formatter (ドキュメント整形・例外・境界値)', () => {
     assert.deepEqual(newlinesRes.formattedLines, ['', '', ';', '  ; indented comment']);
 
     const longLabelRes = formatCasl2Text('LONGLABEL123 LD GR1,VAL ; note');
-    assert.equal(longLabelRes.formattedText, 'LONGLABEL123 LD GR1,VAL     ; note');
+    assert.equal(longLabelRes.formattedText, 'LONGLABEL123 LD GR1,VAL         ; note');
   });
 
   it('数千行規模のファイルでも高速に整形が完了すること', () => {
