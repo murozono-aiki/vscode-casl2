@@ -140,6 +140,25 @@ describe('validator (IPA FE CASL2 仕様準拠の静的検証)', () => {
     assert.ok(noStartLabel.some((d) => d.code === 'CASL2-E014'));
   });
 
+  it('labelScope: "global" (既定) と "local" で複数単位間の同名ラベル判定を切り替えること', () => {
+    const multiUnit = [
+      'PROG1   START',
+      'LOOP    NOP',
+      '        RET',
+      '        END',
+      'PROG2   START',
+      'LOOP    NOP',
+      '        RET',
+      '        END',
+    ].join('\n');
+
+    const globalDiags = validateCasl2Document(multiUnit, { labelScope: 'global' });
+    assert.ok(globalDiags.some((d) => d.code === 'CASL2-E015'));
+
+    const localDiags = validateCasl2Document(multiUnit, { labelScope: 'local' });
+    assert.deepEqual(localDiags, []);
+  });
+
   it('数千行規模の検証でも高速に完了すること', () => {
     const lines = ['MAIN    START'];
     for (let i = 0; i < 3000; i += 1) {

@@ -188,6 +188,7 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
       dependencies: Record<string, string>;
       contributes: {
         debuggers?: unknown;
+        commands: Array<{ command: string; title: string }>;
         keybindings: Array<{ command: string; when: string }>;
         configuration: {
           properties: Record<string, { default: unknown }>;
@@ -204,6 +205,21 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
     assert.equal(pkg.contributes.configuration.properties['casl2.alignment.tabSize'], undefined);
     assert.equal(pkg.contributes.configuration.properties['casl2.diagnostics.enabled'].default, true);
     assert.equal(pkg.contributes.configuration.properties['casl2.hover.enabled'].default, true);
+    assert.equal(
+      pkg.contributes.configuration.properties['casl2.assembler.labelScope'].default,
+      'global'
+    );
+    assert.equal(
+      pkg.contributes.configuration.properties['casl2.comet2.uninitializedFill'].default,
+      'zero'
+    );
+    assert.equal(
+      pkg.contributes.configuration.properties['casl2.comet2.maxSteps'].default,
+      100000
+    );
+    assert.ok(pkg.contributes.commands.some((c) => c.command === 'casl2.run'));
+    assert.ok(pkg.contributes.commands.some((c) => c.command === 'casl2.runInteractive'));
+    assert.ok(pkg.contributes.commands.some((c) => c.command === 'casl2.assembleListing'));
     assert.equal(fs.existsSync(path.join(ROOT_DIR, 'images', 'icon.png')), true);
     assert.equal(fs.existsSync(path.join(ROOT_DIR, 'CHANGELOG.md')), true);
     assert.deepEqual(pkg.dependencies, {});

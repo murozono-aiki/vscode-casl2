@@ -236,4 +236,58 @@ suite('CASL2 VS Code Extension Integration Tests', () => {
       await cfg.update('alignment.opcodeColumn', undefined, vscode.ConfigurationTarget.Global);
     }
   });
+
+  test('casl2.assembleListing がアセンブル詳細リストを出力し、labelScope 設定変更で診断が切り替わること', async () => {
+    const src = [
+      'TEST    START',
+      '        LAD     GR1,#000f',
+      '        LD      GR2,LAB1',
+      '        ADDA    GR1,GR2',
+      '        RET',
+      'LAB1    DC      245',
+      '        END',
+    ].join('\n');
+
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'casl2',
+      content: src,
+    });
+    await vscode.window.showTextDocument(doc);
+    await vscode.commands.executeCommand('casl2.assembleListing');
+
+    const listingEditor = vscode.window.activeTextEditor;
+    assert.ok(listingEditor);
+    const listingText = listingEditor.document.getText();
+    assert.ok(listingText.includes('1210 000F'));
+    assert.ok(listingText.includes('8100'));
+    assert.ok(listingText.includes('DEFINED SYMBOLS'));
+
+    // labelScope 切替による診断検証
+    const cfg = vscode.workspace.getConfiguration('casl2');
+    const multiDoc = await vscode.workspace.openTextDocument({
+      language: 'casl2',
+      content: [
+        'P1      START',
+        'LOOP    NOP',
+        '        RET',
+        '        END',
+        'P2      START',
+        'LOOP    NOP',
+        '        RET',
+        '        END',
+      ].join('\n'),
+    });
+    await vscode.window.showTextDocument(multiDoc);
+
+    try {
+      // global (既定) では重複エラーが出る
+      assert.ok(vscode.languages.getDiagnostics(multiDoc.uri).length > 0);
+
+      await cfg.update('assembler.labelScope', 'local', vscode.ConfigurationTarget.Global);
+      await new Promise<void>((resolve) => setTimeout(resolve, 150));
+      assert.equal(vscode.languages.getDiagnostics(multiDoc.uri).length, 0);
+    } finally {
+      await cfg.update('assembler.labelScope', undefined, vscode.ConfigurationTarget.Global);
+    }
+  });
 });
