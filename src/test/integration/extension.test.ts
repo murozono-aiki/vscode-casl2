@@ -124,35 +124,49 @@ suite('CASL2 VS Code Extension Integration Tests', () => {
     assert.equal(validDiags.length, 0);
   });
 
-  test('indentStyle: "tabs" 設定時に動的スニペットがタブ文字で展開されること', async () => {
-    const cfg = vscode.workspace.getConfiguration('casl2');
-    await cfg.update('alignment.indentStyle', 'tabs', vscode.ConfigurationTarget.Global);
-    try {
-      const doc = await vscode.workspace.openTextDocument({
-        language: 'casl2',
-        content: '',
-      });
-      const editor = await vscode.window.showTextDocument(doc);
+  test('VS Code の「インデントの選択」(editor.options) に応じて動的スニペット・Tab揃え・整形がタブ／スペースを切り替えること', async () => {
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'casl2',
+      content: '',
+    });
+    const editor = await vscode.window.showTextDocument(doc);
 
-      const list = await vscode.commands.executeCommand<vscode.CompletionList>(
-        'vscode.executeCompletionItemProvider',
-        doc.uri,
-        new vscode.Position(0, 0)
-      );
-      const startItem = list.items.find((item) => item.label === 'start');
-      const subItem = list.items.find((item) => item.label === 'sub');
-      assert.ok(startItem && startItem.insertText instanceof vscode.SnippetString);
-      assert.ok(subItem && subItem.insertText instanceof vscode.SnippetString);
-      assert.ok(subItem.insertText.value.includes('\tRPUSH\t\t\t; レジスタ退避'));
+    // 1. 「インデントの選択」でタブによるインデント (tabSize=8) を選択した場合
+    editor.options = { insertSpaces: false, tabSize: 8 };
 
-      await editor.insertSnippet(startItem.insertText, new vscode.Position(0, 0));
-      assert.equal(
-        editor.document.getText().replace(/\r\n/g, '\n'),
-        'MAIN\tSTART\t\n\tNOP\n\tRET\n\tEND'
-      );
-    } finally {
-      await cfg.update('alignment.indentStyle', undefined, vscode.ConfigurationTarget.Global);
-    }
+    const tabList = await vscode.commands.executeCommand<vscode.CompletionList>(
+      'vscode.executeCompletionItemProvider',
+      doc.uri,
+      new vscode.Position(0, 0)
+    );
+    const startTabItem = tabList.items.find((item) => item.label === 'start');
+    const subTabItem = tabList.items.find((item) => item.label === 'sub');
+    assert.ok(startTabItem && startTabItem.insertText instanceof vscode.SnippetString);
+    assert.ok(subTabItem && subTabItem.insertText instanceof vscode.SnippetString);
+    assert.ok(subTabItem.insertText.value.includes('\tRPUSH\t\t\t; レジスタ退避'));
+
+    await editor.insertSnippet(startTabItem.insertText, new vscode.Position(0, 0));
+    assert.equal(
+      editor.document.getText().replace(/\r\n/g, '\n'),
+      'MAIN\tSTART\t\n\tNOP\n\tRET\n\tEND'
+    );
+
+    // 2. スペースによるインデント (tabSize=8) に戻して Tab揃え・整形・スニペットを確認
+    editor.options = { insertSpaces: true, tabSize: 8 };
+    await vscode.commands.executeCommand('casl2.formatDocument');
+    assert.equal(
+      editor.document.getText().replace(/\r\n/g, '\n'),
+      'MAIN    START\n        NOP\n        RET\n        END'
+    );
+
+    const spaceList = await vscode.commands.executeCommand<vscode.CompletionList>(
+      'vscode.executeCompletionItemProvider',
+      doc.uri,
+      new vscode.Position(0, 0)
+    );
+    const startSpaceItem = spaceList.items.find((item) => item.label === 'start');
+    assert.ok(startSpaceItem && startSpaceItem.insertText instanceof vscode.SnippetString);
+    assert.equal(startSpaceItem.insertText.value.includes('\t'), false);
   });
 
   test('HoverProvider が命令・レジスタ・ラベルの情報を返し、注釈内では返さないこと', async () => {

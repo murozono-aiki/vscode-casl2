@@ -195,11 +195,13 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
       };
     };
     assert.equal(pkg.displayName, 'CASL2 Language Support');
-    assert.equal(pkg.version, '0.1.0');
+    assert.equal(pkg.version, '1.0.0');
     assert.equal(pkg.publisher, 'riyoddoo');
     assert.equal(pkg.icon, 'images/icon.png');
     assert.equal(pkg.galleryBanner.theme, 'dark');
     assert.equal(pkg.contributes.configuration.properties['casl2.alignment.commentColumn'].default, 32);
+    assert.equal(pkg.contributes.configuration.properties['casl2.alignment.indentStyle'], undefined);
+    assert.equal(pkg.contributes.configuration.properties['casl2.alignment.tabSize'], undefined);
     assert.equal(pkg.contributes.configuration.properties['casl2.diagnostics.enabled'].default, true);
     assert.equal(pkg.contributes.configuration.properties['casl2.hover.enabled'].default, true);
     assert.equal(fs.existsSync(path.join(ROOT_DIR, 'images', 'icon.png')), true);
