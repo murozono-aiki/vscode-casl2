@@ -201,8 +201,8 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
         };
       };
     };
-    assert.equal(pkg.displayName, 'CASL2 Language Support');
-    assert.equal(pkg.version, '1.0.0');
+    assert.equal(pkg.displayName, 'IPA CASL2 & COMET2 Studio');
+    assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
     assert.equal(pkg.publisher, 'riyoddoo');
     assert.equal(pkg.icon, 'images/icon.png');
     assert.equal(pkg.browser, './dist/web/extension.js');
@@ -239,7 +239,13 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
     assert.ok(pkg.contributes.commands.some((c) => c.command === 'casl2.debug'));
     assert.ok(pkg.contributes.commands.some((c) => c.command === 'casl2.assembleListing'));
     assert.equal(fs.existsSync(path.join(ROOT_DIR, 'images', 'icon.png')), true);
-    assert.equal(fs.existsSync(path.join(ROOT_DIR, 'CHANGELOG.md')), true);
+    const changelogPath = path.join(ROOT_DIR, 'CHANGELOG.md');
+    assert.equal(fs.existsSync(changelogPath), true);
+    const changelogText = fs.readFileSync(changelogPath, 'utf8');
+    assert.ok(
+      changelogText.includes(`## [${pkg.version}]`),
+      `CHANGELOG.md must contain section "## [${pkg.version}]"`
+    );
     assert.deepEqual(pkg.dependencies, {});
     assert.ok(pkg.contributes.breakpoints?.some((b) => b.language === 'casl2'));
     assert.ok(
