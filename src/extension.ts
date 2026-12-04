@@ -78,7 +78,7 @@ async function handleTabCommand(
     return;
   }
 
-  const config = loadAlignmentConfig(editor.document.uri, outputChannel);
+  const config = loadAlignmentConfig(editor.document.uri, outputChannel, editor.options);
   const nextSelections: vscode.Selection[] = new Array(editor.selections.length);
   const lineUpdates = new Map<number, { range: vscode.Range; newText: string }>();
 
@@ -148,27 +148,6 @@ function updateDiagnostics(
   collection.set(document.uri, diagnostics);
 }
 
-function syncEditorIndentOptions(
-  editor: vscode.TextEditor | undefined,
-  outputChannel?: vscode.OutputChannel
-): void {
-  if (!editor || editor.document.languageId !== 'casl2') {
-    return;
-  }
-  const config = loadAlignmentConfig(editor.document.uri, outputChannel);
-  const desiredInsertSpaces = config.indentStyle !== 'tabs';
-  if (
-    editor.options.insertSpaces !== desiredInsertSpaces ||
-    editor.options.tabSize !== config.tabSize
-  ) {
-    editor.options = {
-      ...editor.options,
-      insertSpaces: desiredInsertSpaces,
-      tabSize: config.tabSize,
-    };
-  }
-}
-
 /**
  * VS Code 拡張機能の有効化エントリポイント
  */
@@ -180,9 +159,6 @@ export function activate(context: vscode.ExtensionContext): void {
   for (const doc of vscode.workspace.textDocuments) {
     updateDiagnostics(doc, diagnosticCollection);
   }
-  for (const editor of vscode.window.visibleTextEditors) {
-    syncEditorIndentOptions(editor, outputChannel);
-  }
 
   const openListener = vscode.workspace.onDidOpenTextDocument((doc) => {
     updateDiagnostics(doc, diagnosticCollection);
@@ -193,23 +169,10 @@ export function activate(context: vscode.ExtensionContext): void {
   const closeListener = vscode.workspace.onDidCloseTextDocument((doc) => {
     diagnosticCollection.delete(doc.uri);
   });
-  const activeEditorListener = vscode.window.onDidChangeActiveTextEditor((editor) => {
-    syncEditorIndentOptions(editor, outputChannel);
-  });
-  const visibleEditorsListener = vscode.window.onDidChangeVisibleTextEditors((editors) => {
-    for (const editor of editors) {
-      syncEditorIndentOptions(editor, outputChannel);
-    }
-  });
   const configListener = vscode.workspace.onDidChangeConfiguration((event) => {
     if (event.affectsConfiguration('casl2.diagnostics')) {
       for (const doc of vscode.workspace.textDocuments) {
         updateDiagnostics(doc, diagnosticCollection);
-      }
-    }
-    if (event.affectsConfiguration('casl2.alignment')) {
-      for (const editor of vscode.window.visibleTextEditors) {
-        syncEditorIndentOptions(editor, outputChannel);
       }
     }
   });
@@ -219,10 +182,17 @@ export function activate(context: vscode.ExtensionContext): void {
     {
       provideCompletionItems(document: vscode.TextDocument): vscode.CompletionItem[] {
         const activeEditor = vscode.window.activeTextEditor;
-        if (activeEditor && activeEditor.document.uri.toString() === document.uri.toString()) {
-          syncEditorIndentOptions(activeEditor, outputChannel);
-        }
-        const config = loadAlignmentConfig(document.uri, outputChannel);
+        const matchingEditor =
+          activeEditor && activeEditor.document.uri.toString() === document.uri.toString()
+            ? activeEditor
+            : vscode.window.visibleTextEditors.find(
+                (ed) => ed.document.uri.toString() === document.uri.toString()
+              );
+        const config = loadAlignmentConfig(
+          document.uri,
+          outputChannel,
+          matchingEditor?.options
+        );
 
         return CASL2_SNIPPETS.map((spec) => {
           const item = new vscode.CompletionItem(spec.prefix, vscode.CompletionItemKind.Snippet);
@@ -262,8 +232,11 @@ export function activate(context: vscode.ExtensionContext): void {
   });
 
   const docFormatter = vscode.languages.registerDocumentFormattingEditProvider(CASL2_SELECTOR, {
-    provideDocumentFormattingEdits(document: vscode.TextDocument): vscode.TextEdit[] {
-      const config = loadAlignmentConfig(document.uri, outputChannel);
+    provideDocumentFormattingEdits(
+      document: vscode.TextDocument,
+      options: vscode.FormattingOptions
+    ): vscode.TextEdit[] {
+      const config = loadAlignmentConfig(document.uri, outputChannel, options);
       const lastLine = Math.max(0, document.lineCount - 1);
       return computeLineEdits(document, config, 0, lastLine, outputChannel);
     },
@@ -274,9 +247,10 @@ export function activate(context: vscode.ExtensionContext): void {
     {
       provideDocumentRangeFormattingEdits(
         document: vscode.TextDocument,
-        range: vscode.Range
+        range: vscode.Range,
+        options: vscode.FormattingOptions
       ): vscode.TextEdit[] {
-        const config = loadAlignmentConfig(document.uri, outputChannel);
+        const config = loadAlignmentConfig(document.uri, outputChannel, options);
         const { startLine, endLine } = resolveRangeLines(range);
         return computeLineEdits(document, config, startLine, endLine, outputChannel);
       },
@@ -290,7 +264,7 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.window.showInformationMessage(MESSAGES.noActiveCasl2Editor);
         return;
       }
-      const config = loadAlignmentConfig(editor.document.uri, outputChannel);
+      const config = loadAlignmentConfig(editor.document.uri, outputChannel, editor.options);
       const lastLine = Math.max(0, editor.document.lineCount - 1);
       const edits = computeLineEdits(editor.document, config, 0, lastLine, outputChannel);
       await applyTextEditsToEditor(editor, edits);
@@ -307,7 +281,7 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.window.showInformationMessage(MESSAGES.noActiveCasl2Editor);
         return;
       }
-      const config = loadAlignmentConfig(editor.document.uri, outputChannel);
+      const config = loadAlignmentConfig(editor.document.uri, outputChannel, editor.options);
       const mergedEdits = new Map<number, vscode.TextEdit>();
 
       for (const selection of editor.selections) {
@@ -347,8 +321,6 @@ export function activate(context: vscode.ExtensionContext): void {
     openListener,
     changeListener,
     closeListener,
-    activeEditorListener,
-    visibleEditorsListener,
     configListener,
     snippetCompletionProvider,
     hoverProvider,
