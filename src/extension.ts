@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { formatCasl2Text } from './casl2/formatter';
 import { computeShiftTabAlign, computeTabAlign } from './casl2/tabAlignment';
 import { AlignmentConfig } from './casl2/types';
+import { validateCasl2Document } from './casl2/validator';
 import { loadAlignmentConfig } from './config';
 import { MESSAGES } from './messages';
 
@@ -104,12 +105,71 @@ async function handleTabCommand(
   editor.selections = nextSelections;
 }
 
+function updateDiagnostics(
+  document: vscode.TextDocument,
+  collection: vscode.DiagnosticCollection
+): void {
+  if (document.languageId !== 'casl2') {
+    return;
+  }
+  const enabled = vscode.workspace
+    .getConfiguration('casl2', document.uri)
+    .get<boolean>('diagnostics.enabled', true);
+
+  if (!enabled) {
+    collection.delete(document.uri);
+    return;
+  }
+
+  const items = validateCasl2Document(document.getText());
+  const diagnostics: vscode.Diagnostic[] = items.map((item) => {
+    const lineObj = document.lineAt(Math.min(item.line, Math.max(0, document.lineCount - 1)));
+    const start = Math.max(0, Math.min(item.startChar ?? 0, lineObj.text.length));
+    const end = Math.max(start, Math.min(item.endChar ?? lineObj.text.length, lineObj.text.length));
+    const range = new vscode.Range(item.line, start, item.line, end);
+    const severity =
+      item.severity === 'error'
+        ? vscode.DiagnosticSeverity.Error
+        : vscode.DiagnosticSeverity.Warning;
+    const diag = new vscode.Diagnostic(range, item.message, severity);
+    diag.source = MESSAGES.diagnosticSource;
+    if (item.code) {
+      diag.code = item.code;
+    }
+    return diag;
+  });
+
+  collection.set(document.uri, diagnostics);
+}
+
 /**
  * VS Code 拡張機能の有効化エントリポイント
  */
 export function activate(context: vscode.ExtensionContext): void {
   const outputChannel = vscode.window.createOutputChannel(MESSAGES.outputChannelName);
-  context.subscriptions.push(outputChannel);
+  const diagnosticCollection = vscode.languages.createDiagnosticCollection('casl2');
+  context.subscriptions.push(outputChannel, diagnosticCollection);
+
+  for (const doc of vscode.workspace.textDocuments) {
+    updateDiagnostics(doc, diagnosticCollection);
+  }
+
+  const openListener = vscode.workspace.onDidOpenTextDocument((doc) => {
+    updateDiagnostics(doc, diagnosticCollection);
+  });
+  const changeListener = vscode.workspace.onDidChangeTextDocument((event) => {
+    updateDiagnostics(event.document, diagnosticCollection);
+  });
+  const closeListener = vscode.workspace.onDidCloseTextDocument((doc) => {
+    diagnosticCollection.delete(doc.uri);
+  });
+  const configListener = vscode.workspace.onDidChangeConfiguration((event) => {
+    if (event.affectsConfiguration('casl2.diagnostics')) {
+      for (const doc of vscode.workspace.textDocuments) {
+        updateDiagnostics(doc, diagnosticCollection);
+      }
+    }
+  });
 
   const docFormatter = vscode.languages.registerDocumentFormattingEditProvider(CASL2_SELECTOR, {
     provideDocumentFormattingEdits(document: vscode.TextDocument): vscode.TextEdit[] {
@@ -194,6 +254,10 @@ export function activate(context: vscode.ExtensionContext): void {
   });
 
   context.subscriptions.push(
+    openListener,
+    changeListener,
+    closeListener,
+    configListener,
     docFormatter,
     rangeFormatter,
     formatDocCmd,

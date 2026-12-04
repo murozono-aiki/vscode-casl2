@@ -1,4 +1,5 @@
 import { buildPadding, getVisualWidth, normalizeAlignmentConfig } from './formatter';
+import { isZeroOperandInstruction } from './instructions';
 import { parseCasl2Line } from './lineParser';
 import { AlignmentConfig, TabAlignEdit, TokenSpan } from './types';
 
@@ -49,16 +50,26 @@ function nextColumnStop(currentCol: number, config: AlignmentConfig): number {
   return nextTabStopCol(currentCol, config.tabSize);
 }
 
-function prevColumnStop(currentCol: number, minCol: number, config: AlignmentConfig): number {
+function prevColumnStop(
+  currentCol: number,
+  minCol: number,
+  config: AlignmentConfig,
+  skipOperandStop = false,
+  preferSemanticStop = false
+): number {
   const candidates = [
     config.labelColumn,
     config.opcodeColumn,
-    config.operandColumn,
+    ...(skipOperandStop ? [] : [config.operandColumn]),
     config.commentColumn,
   ].filter((c) => c >= minCol && c < currentCol);
 
   if (candidates.length > 0) {
     return candidates[candidates.length - 1];
+  }
+
+  if (preferSemanticStop && currentCol <= config.commentColumn) {
+    return minCol;
   }
 
   if (currentCol > minCol) {
@@ -182,9 +193,16 @@ export function computeTabAlign(
         ? config.opcodeColumn
         : nextColumnStop(currentCursorCol, config);
     } else if (lastToken.kind === 'opcode') {
-      nextTarget = currentCursorCol < config.operandColumn
-        ? config.operandColumn
-        : nextColumnStop(currentCursorCol, config);
+      const opcodeText = lineText.slice(lastToken.span.start, lastToken.span.end);
+      if (isZeroOperandInstruction(opcodeText)) {
+        nextTarget = currentCursorCol < config.commentColumn
+          ? config.commentColumn
+          : nextColumnStop(currentCursorCol, config);
+      } else {
+        nextTarget = currentCursorCol < config.operandColumn
+          ? config.operandColumn
+          : nextColumnStop(currentCursorCol, config);
+      }
     } else if (lastToken.kind === 'operands') {
       nextTarget = currentCursorCol < config.commentColumn
         ? config.commentColumn
@@ -357,7 +375,10 @@ export function computeShiftTabAlign(
     const tokenEndPrefix = lineText.slice(0, lastToken.span.end);
     const minCol = getVisualWidth(tokenEndPrefix, config.tabSize);
     const currentCol = getVisualWidth(lineText.slice(0, cursor), config.tabSize);
-    const targetCol = prevColumnStop(currentCol, minCol, config);
+    const skipOperandStop =
+      lastToken.kind === 'opcode' &&
+      isZeroOperandInstruction(lineText.slice(lastToken.span.start, lastToken.span.end));
+    const targetCol = prevColumnStop(currentCol, minCol, config, skipOperandStop, true);
     const pad = targetCol > minCol ? buildPadding(minCol, targetCol, config, true) : '';
     const newLineText = tokenEndPrefix + pad;
     return {

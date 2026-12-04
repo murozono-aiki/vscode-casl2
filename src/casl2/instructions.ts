@@ -8,56 +8,56 @@ import { InstructionSpec } from './types';
  */
 export const CASL2_INSTRUCTIONS: readonly InstructionSpec[] = [
   // 機械語命令（ロード・ストア・アドレスロード）
-  { mnemonic: 'LD', category: 'machine', descriptionJa: 'ロード（メモリまたはレジスタの値を汎用レジスタに読み込む）' },
-  { mnemonic: 'ST', category: 'machine', descriptionJa: 'ストア（汎用レジスタの値をメモリに格納する）' },
-  { mnemonic: 'LAD', category: 'machine', descriptionJa: 'ロードアドレス（実効アドレスを汎用レジスタに格納する）' },
+  { mnemonic: 'LD', category: 'machine', operandMode: 'required', descriptionJa: 'ロード（メモリまたはレジスタの値を汎用レジスタに読み込む）' },
+  { mnemonic: 'ST', category: 'machine', operandMode: 'required', descriptionJa: 'ストア（汎用レジスタの値をメモリに格納する）' },
+  { mnemonic: 'LAD', category: 'machine', operandMode: 'required', descriptionJa: 'ロードアドレス（実効アドレスを汎用レジスタに格納する）' },
 
   // 機械語命令（算術・論理演算）
-  { mnemonic: 'ADDA', category: 'machine', descriptionJa: '算術加算' },
-  { mnemonic: 'SUBA', category: 'machine', descriptionJa: '算術減算' },
-  { mnemonic: 'ADDL', category: 'machine', descriptionJa: '論理加算' },
-  { mnemonic: 'SUBL', category: 'machine', descriptionJa: '論理減算' },
-  { mnemonic: 'AND', category: 'machine', descriptionJa: '論理積' },
-  { mnemonic: 'OR', category: 'machine', descriptionJa: '論理和' },
-  { mnemonic: 'XOR', category: 'machine', descriptionJa: '排他的論理和' },
+  { mnemonic: 'ADDA', category: 'machine', operandMode: 'required', descriptionJa: '算術加算' },
+  { mnemonic: 'SUBA', category: 'machine', operandMode: 'required', descriptionJa: '算術減算' },
+  { mnemonic: 'ADDL', category: 'machine', operandMode: 'required', descriptionJa: '論理加算' },
+  { mnemonic: 'SUBL', category: 'machine', operandMode: 'required', descriptionJa: '論理減算' },
+  { mnemonic: 'AND', category: 'machine', operandMode: 'required', descriptionJa: '論理積' },
+  { mnemonic: 'OR', category: 'machine', operandMode: 'required', descriptionJa: '論理和' },
+  { mnemonic: 'XOR', category: 'machine', operandMode: 'required', descriptionJa: '排他的論理和' },
 
   // 機械語命令（比較）
-  { mnemonic: 'CPA', category: 'machine', descriptionJa: '算術比較' },
-  { mnemonic: 'CPL', category: 'machine', descriptionJa: '論理比較' },
+  { mnemonic: 'CPA', category: 'machine', operandMode: 'required', descriptionJa: '算術比較' },
+  { mnemonic: 'CPL', category: 'machine', operandMode: 'required', descriptionJa: '論理比較' },
 
   // 機械語命令（シフト）
-  { mnemonic: 'SLA', category: 'machine', descriptionJa: '算術左シフト' },
-  { mnemonic: 'SRA', category: 'machine', descriptionJa: '算術右シフト' },
-  { mnemonic: 'SLL', category: 'machine', descriptionJa: '論理左シフト' },
-  { mnemonic: 'SRL', category: 'machine', descriptionJa: '論理右シフト' },
+  { mnemonic: 'SLA', category: 'machine', operandMode: 'required', descriptionJa: '算術左シフト' },
+  { mnemonic: 'SRA', category: 'machine', operandMode: 'required', descriptionJa: '算術右シフト' },
+  { mnemonic: 'SLL', category: 'machine', operandMode: 'required', descriptionJa: '論理左シフト' },
+  { mnemonic: 'SRL', category: 'machine', operandMode: 'required', descriptionJa: '論理右シフト' },
 
   // 機械語命令（分岐）
-  { mnemonic: 'JMI', category: 'machine', descriptionJa: '負のとき分岐（SF=1）' },
-  { mnemonic: 'JNZ', category: 'machine', descriptionJa: '非零のとき分岐（ZF=0）' },
-  { mnemonic: 'JZE', category: 'machine', descriptionJa: '零のとき分岐（ZF=1）' },
-  { mnemonic: 'JUMP', category: 'machine', descriptionJa: '無条件分岐' },
-  { mnemonic: 'JPL', category: 'machine', descriptionJa: '正のとき分岐（SF=0 かつ ZF=0）' },
-  { mnemonic: 'JOV', category: 'machine', descriptionJa: 'オーバーフローのとき分岐（OF=1）' },
+  { mnemonic: 'JMI', category: 'machine', operandMode: 'required', descriptionJa: '負のとき分岐（SF=1）' },
+  { mnemonic: 'JNZ', category: 'machine', operandMode: 'required', descriptionJa: '非零のとき分岐（ZF=0）' },
+  { mnemonic: 'JZE', category: 'machine', operandMode: 'required', descriptionJa: '零のとき分岐（ZF=1）' },
+  { mnemonic: 'JUMP', category: 'machine', operandMode: 'required', descriptionJa: '無条件分岐' },
+  { mnemonic: 'JPL', category: 'machine', operandMode: 'required', descriptionJa: '正のとき分岐（SF=0 かつ ZF=0）' },
+  { mnemonic: 'JOV', category: 'machine', operandMode: 'required', descriptionJa: 'オーバーフローのとき分岐（OF=1）' },
 
   // 機械語命令（スタック・サブルーチン・その他）
-  { mnemonic: 'PUSH', category: 'machine', descriptionJa: 'スタックへの格納' },
-  { mnemonic: 'POP', category: 'machine', descriptionJa: 'スタックからの取出し' },
-  { mnemonic: 'CALL', category: 'machine', descriptionJa: 'サブルーチン呼出し' },
-  { mnemonic: 'RET', category: 'machine', descriptionJa: 'サブルーチンからの復帰' },
-  { mnemonic: 'SVC', category: 'machine', descriptionJa: 'スーパーバイザコール' },
-  { mnemonic: 'NOP', category: 'machine', descriptionJa: '何もしない（No Operation）' },
+  { mnemonic: 'PUSH', category: 'machine', operandMode: 'required', descriptionJa: 'スタックへの格納' },
+  { mnemonic: 'POP', category: 'machine', operandMode: 'required', descriptionJa: 'スタックからの取出し' },
+  { mnemonic: 'CALL', category: 'machine', operandMode: 'required', descriptionJa: 'サブルーチン呼出し' },
+  { mnemonic: 'RET', category: 'machine', operandMode: 'none', descriptionJa: 'サブルーチンからの復帰' },
+  { mnemonic: 'SVC', category: 'machine', operandMode: 'required', descriptionJa: 'スーパーバイザコール' },
+  { mnemonic: 'NOP', category: 'machine', operandMode: 'none', descriptionJa: '何もしない（No Operation）' },
 
   // アセンブラ命令（擬似命令）
-  { mnemonic: 'START', category: 'directive', descriptionJa: 'プログラムの開始定義' },
-  { mnemonic: 'END', category: 'directive', descriptionJa: 'プログラムの終了定義' },
-  { mnemonic: 'DS', category: 'directive', descriptionJa: '領域確保（Define Storage）' },
-  { mnemonic: 'DC', category: 'directive', descriptionJa: '定数定義（Define Constant）' },
+  { mnemonic: 'START', category: 'directive', operandMode: 'optional', descriptionJa: 'プログラムの開始定義' },
+  { mnemonic: 'END', category: 'directive', operandMode: 'none', descriptionJa: 'プログラムの終了定義' },
+  { mnemonic: 'DS', category: 'directive', operandMode: 'required', descriptionJa: '領域確保（Define Storage）' },
+  { mnemonic: 'DC', category: 'directive', operandMode: 'required', descriptionJa: '定数定義（Define Constant）' },
 
   // マクロ命令
-  { mnemonic: 'IN', category: 'macro', descriptionJa: '入力装置からの文字列入力' },
-  { mnemonic: 'OUT', category: 'macro', descriptionJa: '出力装置への文字列出力' },
-  { mnemonic: 'RPUSH', category: 'macro', descriptionJa: '汎用レジスタ GR1〜GR7 の一括退避' },
-  { mnemonic: 'RPOP', category: 'macro', descriptionJa: '汎用レジスタ GR7〜GR1 の一括復元' },
+  { mnemonic: 'IN', category: 'macro', operandMode: 'required', descriptionJa: '入力装置からの文字列入力' },
+  { mnemonic: 'OUT', category: 'macro', operandMode: 'required', descriptionJa: '出力装置への文字列出力' },
+  { mnemonic: 'RPUSH', category: 'macro', operandMode: 'none', descriptionJa: '汎用レジスタ GR1〜GR7 の一括退避' },
+  { mnemonic: 'RPOP', category: 'macro', operandMode: 'none', descriptionJa: '汎用レジスタ GR7〜GR1 の一括復元' },
 ] as const;
 
 /**
@@ -122,4 +122,12 @@ export function getInstructionSpec(word: string): InstructionSpec | undefined {
     return undefined;
   }
   return INSTRUCTION_MAP.get(word.toUpperCase());
+}
+
+/**
+ * オペランドを持たない命令（RET, NOP, END, RPUSH, RPOP）かどうかを判定する。
+ */
+export function isZeroOperandInstruction(word: string): boolean {
+  const spec = getInstructionSpec(word);
+  return spec?.operandMode === 'none';
 }

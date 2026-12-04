@@ -3,12 +3,15 @@
  */
 export type InstructionCategory = 'machine' | 'directive' | 'macro';
 
+export type InstructionOperandMode = 'none' | 'optional' | 'required';
+
 /**
  * CASL2 命令定義メタデータ
  */
 export interface InstructionSpec {
   readonly mnemonic: string;
   readonly category: InstructionCategory;
+  readonly operandMode: InstructionOperandMode;
   readonly descriptionJa: string;
 }
 
@@ -69,8 +72,11 @@ export type DiagnosticSeverity = 'warning' | 'error';
  */
 export interface DiagnosticItem {
   readonly line: number;
+  readonly startChar?: number;
+  readonly endChar?: number;
   readonly message: string;
   readonly severity: DiagnosticSeverity;
+  readonly code?: string;
 }
 
 /**
