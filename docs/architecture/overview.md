@@ -17,12 +17,12 @@
   - Tab / Shift+Tab による列位置揃えおよび整形コマンド / フォーマッタ
   - IPA FE CASL2 仕様に基づくリアルタイム構文・ラベル・オペランド診断（`DiagnosticCollection`）
   - 命令コード・汎用レジスタ・定義済みラベルのホバー情報表示（`HoverProvider`）
+  - Phase 2A: 純粋 TypeScript 製 2 パスアセンブラ・COMET2 仮想マシン・対話型シミュレータ（`comet>`）およびアセンブル詳細リスト表示
   - `node-casl2-comet2/node-casl2`（MIT）の設計思想のうち試験仕様に適合する開発者体験・テスト分離パターンの取り込み
 - **対象外（Non-Goals / 後続フェーズ）**:
-  - デバッグ機能（DAP実装、ブレークポイント、ステップ実行、レジスタ・メモリインスペクタ）
-  - Web版 VSCode（`vscode.dev` / GitHub Codespaces 等のブラウザ実行環境）対応
-  - 試験仕様から外れる独自方言（`GR8` や拡張命令等）
-  - アセンブラおよび COMET2 仮想マシン実行エンジンの内蔵
+  - VS Code DAP（Debug Adapter Protocol）統合（Phase 2B）
+  - Web版 VSCode（`vscode.dev` / GitHub Codespaces 等のブラウザ実行環境）対応（Phase 2C）
+  - 試験仕様から外れる独自方言（`GR8` や実効アドレスの負値許容等）
 
 ---
 
@@ -44,8 +44,8 @@
 graph TD
     Manifest["拡張機能マニフェスト / 宣言的定義<br/>package.json / language-configuration.json<br/>syntaxes/casl2.tmLanguage.json / snippets/casl2.json"]
     VSCodeHost["VS Code エディタ / コマンド / 設定UI"]
-    Adapter["VS Code アダプタ層<br/>src/extension.ts / src/config.ts / src/messages.ts"]
-    Domain["純粋ドメインロジック層 (VS Code 非依存)<br/>src/casl2/instructions.ts<br/>src/casl2/lineParser.ts<br/>src/casl2/formatter.ts<br/>src/casl2/tabAlignment.ts<br/>src/casl2/validator.ts<br/>src/casl2/snippets.ts<br/>src/casl2/hover.ts"]
+    Adapter["VS Code アダプタ層<br/>src/extension.ts / src/config.ts / src/messages.ts<br/>src/comet2Terminal.ts"]
+    Domain["純粋ドメインロジック層 (VS Code 非依存)<br/>src/casl2/* (整形・Tab・検証・スニペット・ホバー)<br/>src/comet2/* (アセンブラ・VM・逆アセンブラ・REPL)"]
 
     VSCodeHost --> Manifest
     VSCodeHost --> Adapter

@@ -7,8 +7,20 @@
 
 ## [Unreleased]
 
-### 変更予定 / 作業中
-- 次期フェーズ（COMET2 仮想マシン実行・DAP デバッガ・Web 版 VS Code 対応）の設計検討
+### 追加・変更内容 (Phase 2A)
+- IPA 基本情報技術者試験（FE）CASL2 / COMET2 仕様に基づく 2 パスアセンブラ（`src/comet2/assembler.ts`, `opcodes.ts`, `jisx0201.ts`）、仮想マシン（`src/comet2/vm.ts`）、逆アセンブラ（`src/comet2/disassembler.ts`）、対話型コマンド処理（`src/comet2/repl.ts`）の実装
+- VS Code 統合ターミナル上で動作する `Comet2Pseudoterminal`（`casl2.run` / `casl2.runInteractive`）および詳細リスト表示（`casl2.assembleListing`）の実装
+- ラベルスコープ設定（`casl2.assembler.labelScope`）、未指定初期値設定（`casl2.comet2.uninitializedFill`）、最大ステップ数設定（`casl2.comet2.maxSteps`）の追加
+
+#### ADR-008: Phase 2A 内蔵 CASL2 アセンブラ・COMET2 VM・対話型シミュレータ設計
+- **背景**: 次期フェーズとして VS Code 内での CASL2 アセンブル・COMET2 実行・対話型ステップ/メモリ確認（FCO 互換コマンド体系）を実現するにあたり、外部バイナリ不要かつ試験仕様に忠実な実行エンジンが必要となった。
+- **決定**:
+  1. `src/comet2/` 配下に `vscode` 非依存の純粋 TypeScript アセンブラ・VM・逆アセンブラ・REPL を実装し、ランタイム依存ゼロを維持する。
+  2. 機械語エンコードは IPA 仕様書参考資料「命令語の構成」に従い、未定義の `r/r1`・`x/r2` フィールドは `0` で埋める。
+  3. ラベルスコープは環境差を防ぐため `"global"`（大域空間）を既定とし、FCO 互換の `"local"`（`START`〜`END` 単位の名前空間）を設定で切替可能とする。
+  4. 未指定レジスタ・`FR`・`DS` 領域・未使用メモリの初期値は `"zero"`（`#0000`, 既定）・`"ones"`（`#FFFF`）・`"random"` から選択可能とし、`DS` 領域もアセンブラの `initializedMask` によって初期値不定の仕様を再現する。
+  5. 対話型コマンド群は FCO (`casl2.html`) に準拠して `comet>` プロンプト付き `Pseudoterminal` として提供する（将来の Phase 2B で DAP デバッグ UI と連携予定）。
+- **影響・利点**: 外部環境構築なしで学習・演習に十分な実行・ステップ検証環境を提供でき、将来の DAP / Web 対応にもそのまま転用できる。
 
 ---
 

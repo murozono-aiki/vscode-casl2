@@ -53,6 +53,13 @@
 - ホバー解説: 全36命令の書式・機能・フラグ変化（`OF`/`SF`/`ZF`）、汎用レジスタ `GR0`〜`GR7` の制約（`GR0` の指標指定不可および `RPUSH`/`RPOP` 対象外を含む）、ファイル内で定義されたラベルの定義行を表示。
 - 動的スニペット: VS Code 標準の「インデントの選択」（`editor.insertSpaces` / `editor.tabSize`）および列開始位置に応じて `\t` または空白を動的に生成。
 
+### 1.6 Phase 2A アセンブラ・COMET2 仮想マシン・対話型コマンド仕様（`src/comet2/*`）
+- **命令語構成**: IPA 試験仕様参考資料「1. 命令語の構成」に基づき、1語長／2語長機械語（`NOP` `00` 〜 `SVC` `F0`）を生成。`JUMP` 等の未使用 `r/r1` や `x/r2` フィールドは `0` で埋める。
+- **リテラル・文字コード**: リテラルから生成される `DC` 語は `END` 直前にまとめて配置。文字定数および `IN`/`OUT`（`SVC 1`/`2`）は JIS X 0201（`0x20`〜`0x7E`, `0xA1`〜`0xDF`）を使用。
+- **ラベルスコープ（`casl2.assembler.labelScope`）**: 既定値 `"global"`（ファイル全体単一名前空間）に加え、FCO 準拠の `"local"`（`START`〜`END` ごとに局所名前空間を分離し、`START` ラベルのみ大域参照可）を切替可能。
+- **未指定領域・レジスタ初期値（`casl2.comet2.uninitializedFill`）**: プログラム開始時の `GR0`〜`GR7`・`FR`・`DS` 領域・未使用メモリを `"zero"`（`#0000`, 既定）、`"ones"`（`#FFFF`）、`"random"`（乱数）から選択可能。
+- **対話型コマンド（`comet>`）**: `r`/`run`, `s`/`step [N]`, `b`/`break`, `i`/`info`, `d`/`delete`, `p`/`print`, `du`/`dump`, `st`/`stack`, `j`/`jump`, `m`/`memory`, `di`/`disasm`, `h`/`help`, `q`/`quit`。
+
 ---
 
 ## 2. `node-casl2-comet2/node-casl2` からの参考要素と選別判断

@@ -2,6 +2,14 @@
 
 この拡張機能のリリース履歴です。詳細な設計決定記録（ADR）や開発ドキュメントは [GitHub リポジトリ](https://github.com/murozono-aiki/vscode-casl2) の `docs/records/CHANGELOG.md` を参照してください。
 
+## [Unreleased]
+
+### Added
+- Phase 2A: IPA 仕様準拠の 2 パス CASL2 アセンブラおよび COMET2 仮想マシン実行エンジンを内蔵
+- VS Code 統合ターミナル上で動作する「COMET2 でアセンブルして実行」および対話型シミュレータ `comet>`（`r`, `s`, `b`, `i`, `d`, `p`, `du`, `st`, `j`, `m`, `di`, `h`, `q`）を追加
+- アセンブル詳細リスト表示コマンド（`casl2.assembleListing`）を追加
+- ラベルスコープ設定（`casl2.assembler.labelScope`: `"global"` 既定 / `"local"`）、未指定レジスタ・`DS` 領域初期値設定（`casl2.comet2.uninitializedFill`: `"zero"` / `"ones"` / `"random"`）、最大ステップ数設定（`casl2.comet2.maxSteps`）を追加
+
 ## [1.0.0] - 2026-12-04
 
 ### Added
