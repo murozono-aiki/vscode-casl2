@@ -5,7 +5,7 @@ import { Comet2Repl } from '../../comet2/repl';
 import { Comet2IO } from '../../comet2/types';
 import { Comet2VM } from '../../comet2/vm';
 
-describe('Comet2Repl (FCO 準拠対話コマンド)', () => {
+describe('Comet2Repl (対話型 COMET2 コマンド)', () => {
   it('b / i / r / s / p / du / st / m / j / di / d / h / q がすべて仕様どおり動作すること', async () => {
     const src = [
       'TEST    START',

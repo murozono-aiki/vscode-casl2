@@ -4,7 +4,7 @@ import { assembleCasl2, formatAssembleListing } from '../../comet2/assembler';
 import { formatHex4 } from '../../comet2/opcodes';
 
 describe('assembler (IPA FE CASL2 2パスアセンブラ)', () => {
-  it('FCO リファレンス例と一致する正確な機械語ワードを生成すること', () => {
+  it('基本的なロード・加算・定数定義の正確な機械語ワードとアセンブルリストを生成すること', () => {
     const src = [
       'TEST    START',
       '        LAD     GR1,#000f',

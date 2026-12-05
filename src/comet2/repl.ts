@@ -13,7 +13,7 @@ export interface ReplOptions {
 }
 
 /**
- * https://naokikitamura.github.io/FCO/2026/casl2.html 準拠の対話型 COMET2 コマンド処理
+ * 対話型 COMET2 シミュレータ (`comet>`) のコマンド処理
  */
 export class Comet2Repl {
   private readonly symbolMap = new Map<string, number>();

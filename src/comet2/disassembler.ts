@@ -120,7 +120,7 @@ export function disassembleInstruction(
 }
 
 /**
- * 指定番地から wordCount 語分を逆アセンブルした行リストを返す（FCO di / disasm 準拠）。
+ * 指定番地から wordCount 語分を逆アセンブルした行リストを返す（di / disasm コマンド用）。
  */
 export function disassembleRange(
   memory: Uint16Array,

@@ -549,7 +549,7 @@ export function assembleCasl2(
 }
 
 /**
- * FCO `casl2 -a` に準拠したアセンブル詳細リスト文字列を生成する。
+ * アセンブル詳細リスト文字列（アドレス・機械語ワード・定義済みシンボル一覧）を生成する。
  */
 export function formatAssembleListing(
   program: AssembledProgram,

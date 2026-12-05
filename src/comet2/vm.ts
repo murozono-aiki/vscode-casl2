@@ -574,7 +574,7 @@ export class Comet2VM {
   }
 
   /**
-   * FCO 形式のレジスタ表示文字列を生成する。
+   * 対話型シミュレータ向けのレジスタ表示文字列を生成する。
    */
   public formatRegisters(): string[] {
     const dis = disassembleInstruction(this.memory, this.pr);
@@ -596,7 +596,7 @@ export class Comet2VM {
   }
 
   /**
-   * FCO `du` / `st` 準拠のメモリダンプ文字列を生成する（1行8語）。
+   * `du` / `st` コマンド向けのメモリダンプ文字列を生成する（1行8語）。
    */
   public formatMemoryDump(startAddress: number, wordCount = 128): string[] {
     const lines: string[] = [];
