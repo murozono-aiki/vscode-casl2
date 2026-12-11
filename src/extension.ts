@@ -10,7 +10,11 @@ import {
   Casl2SymbolKind,
   getCasl2FoldingRanges,
 } from './casl2/symbols';
-import { computeShiftTabAlign, computeTabAlign } from './casl2/tabAlignment';
+import {
+  computeShiftTabAlign,
+  computeTabAlign,
+  shouldAlignAfterSuggestionAccept,
+} from './casl2/tabAlignment';
 import { AlignmentConfig } from './casl2/types';
 import { validateCasl2Document } from './casl2/validator';
 import { assembleCasl2, formatAssembleListing } from './comet2/assembler';
@@ -712,6 +716,35 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   });
 
+  const acceptSuggestionAndAlignCmd = vscode.commands.registerCommand(
+    'casl2.acceptSuggestionAndAlign',
+    async () => {
+      try {
+        const beforeEditor = vscode.window.activeTextEditor;
+        const beforeLineCount = beforeEditor?.document.lineCount ?? 0;
+        await vscode.commands.executeCommand('acceptSelectedSuggestion');
+        const editor = vscode.window.activeTextEditor;
+        if (
+          !editor ||
+          editor.document.languageId !== 'casl2' ||
+          editor.document.lineCount !== beforeLineCount ||
+          editor.selections.length !== 1 ||
+          !editor.selection.isEmpty
+        ) {
+          return;
+        }
+        const pos = editor.selection.active;
+        const lineText = editor.document.lineAt(pos.line).text;
+        if (shouldAlignAfterSuggestionAccept(lineText, pos.character)) {
+          await handleTabCommand('forward', outputChannel);
+        }
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        outputChannel.appendLine(MESSAGES.tabAlignError(detail));
+      }
+    }
+  );
+
   const launchComet2Terminal = (mode: Comet2TerminalMode): void => {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.languageId !== 'casl2') {
@@ -857,6 +890,7 @@ export function activate(context: vscode.ExtensionContext): void {
     formatSelectionCmd,
     tabAlignCmd,
     shiftTabAlignCmd,
+    acceptSuggestionAndAlignCmd,
     runCmd,
     runInteractiveCmd,
     debugCmd,

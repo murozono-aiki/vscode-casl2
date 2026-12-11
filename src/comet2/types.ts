@@ -1,4 +1,5 @@
 import { LabelScope, UninitializedFill } from '../casl2/types';
+import { SymWord } from './symbolic';
 
 export interface AssembleError {
   readonly line: number;
@@ -52,7 +53,19 @@ export type VmStopReason =
   | 'breakpoint'
   | 'maxSteps'
   | 'illegalInstruction'
+  | 'undefinedInstruction'
+  | 'undefinedJump'
+  | 'undefinedBranchStopped'
   | 'interrupted';
+
+export type UndefinedBranchChoice = 'jump' | 'fallthrough' | 'stop';
+
+export interface UndefinedBranchContext {
+  readonly mnemonic: 'JMI' | 'JNZ' | 'JZE' | 'JPL' | 'JOV';
+  readonly instructionAddress: number;
+  readonly targetAddress: SymWord;
+  readonly flagDescription: string;
+}
 
 export interface VmOptions {
   readonly uninitializedFill?: UninitializedFill;
@@ -64,6 +77,10 @@ export interface VmOptions {
 export interface Comet2IO {
   readonly readLine: () => Promise<string | null>;
   readonly writeLine: (text: string) => void;
+  readonly writeWarning?: (text: string) => void;
+  readonly resolveUndefinedBranch?: (
+    ctx: UndefinedBranchContext
+  ) => Promise<UndefinedBranchChoice>;
 }
 
 export interface BreakpointInfo {

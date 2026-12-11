@@ -2,7 +2,7 @@
   "name": "vscode-casl2",
   "displayName": "IPA CASL2 & COMET2 Studio",
   "description": "基本情報技術者試験（FE）のCASL2/COMET2仕様に準拠した編集支援（ハイライト・補完・シグネチャ・整形・診断）からCOMET2実行・対話シミュレータ・DAPデバッグ・Web版VS Codeまでを統合提供する拡張機能です。",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "publisher": "riyoddoo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -40,6 +40,10 @@
   ],
   "main": "./out/extension.js",
   "browser": "./dist/web/extension.js",
+  "extensionKind": [
+    "ui",
+    "workspace"
+  ],
   "capabilities": {
     "virtualWorkspaces": true,
     "untrustedWorkspaces": {
@@ -86,6 +90,10 @@
       {
         "command": "casl2.shiftTabAlign",
         "title": "CASL2: 前の列位置へ戻す (Shift+Tab)"
+      },
+      {
+        "command": "casl2.acceptSuggestionAndAlign",
+        "title": "CASL2: 補完候補を確定して次の列位置へ揃える (Tab)"
       },
       {
         "command": "casl2.run",
@@ -146,6 +154,7 @@
               "uninitializedFill": {
                 "type": "string",
                 "enum": [
+                  "undefined",
                   "zero",
                   "ones",
                   "random",
@@ -211,6 +220,11 @@
         "when": "editorTextFocus && editorLangId == 'casl2' && !editorReadonly && !inSnippetMode && !suggestWidgetVisible && !inlineSuggestionVisible && !editorTabMovesFocus && config.casl2.tabAlignment.enabled"
       },
       {
+        "command": "casl2.acceptSuggestionAndAlign",
+        "key": "tab",
+        "when": "editorTextFocus && editorLangId == 'casl2' && !editorReadonly && !inSnippetMode && suggestWidgetVisible && !editorTabMovesFocus && config.casl2.tabAlignment.enabled && config.casl2.tabAlignment.acceptSuggestionAndAlign"
+      },
+      {
         "command": "casl2.shiftTabAlign",
         "key": "shift+tab",
         "when": "editorTextFocus && editorLangId == 'casl2' && !editorReadonly && !inSnippetMode && !suggestWidgetVisible && !editorTabMovesFocus && config.casl2.tabAlignment.enabled"
@@ -259,6 +273,11 @@
           "default": true,
           "description": "CASL2ファイル編集時の Tab / Shift+Tab による列位置揃え支援を有効にします。"
         },
+        "casl2.tabAlignment.acceptSuggestionAndAlign": {
+          "type": "boolean",
+          "default": true,
+          "description": "入力補完候補の表示中に Tab キーを押した際、オペランドを持つ命令コードやラベルの確定に続けて次の列位置へ自動で揃えます。"
+        },
         "casl2.diagnostics.enabled": {
           "type": "boolean",
           "default": true,
@@ -285,19 +304,21 @@
         "casl2.comet2.uninitializedFill": {
           "type": "string",
           "enum": [
+            "undefined",
             "zero",
             "ones",
             "random",
             "randomNonZero"
           ],
           "enumDescriptions": [
-            "未指定の汎用レジスタ・フラグ・DS 領域・未使用メモリを 0 (#0000) で初期化します（既定）。",
+            "未指定の汎用レジスタ・フラグ・DS 領域・未使用メモリを記号的不定状態（#---- / #0--- の部分確定表示）として追跡します（既定）。",
+            "未指定の汎用レジスタ・フラグ・DS 領域・未使用メモリを 0 (#0000) で初期化します。",
             "未指定の汎用レジスタ・フラグ・DS 領域・未使用メモリを 1 (#FFFF / FR=111) で初期化します。",
             "未指定の汎用レジスタ・フラグ・DS 領域・未使用メモリを疑似乱数 (#0000〜#FFFF) で初期化します。",
             "コントロールされた乱数: OF=1 を固定し、未指定の汎用レジスタ・DS 領域・未使用メモリを #0000 を除いた疑似乱数（#0001〜#FFFF、いずれかのビットが必ず 1）で初期化します。"
           ],
-          "default": "zero",
-          "description": "COMET2 実行開始時の未指定レジスタおよび未初期化メモリ（DS 領域含む）の初期値を選択します。"
+          "default": "undefined",
+          "description": "COMET2 実行開始時の未指定レジスタおよび未初期化メモリ（DS 領域含む）の初期値・追跡方式を選択します。"
         },
         "casl2.comet2.maxSteps": {
           "type": "integer",

@@ -533,4 +533,29 @@ suite('CASL2 VS Code Extension Integration Tests', () => {
     );
     assert.equal((colors ?? []).length, 0);
   });
+
+  test('casl2.acceptSuggestionAndAlign が登録されており、extensionKind と uninitializedFill 既定値が設定されていること', async () => {
+    const ext = vscode.extensions.getExtension('riyoddoo.vscode-casl2');
+    assert.ok(ext);
+    const pkg = ext.packageJSON as { extensionKind?: string[] };
+    assert.deepEqual(pkg.extensionKind, ['ui', 'workspace']);
+
+    const cometCfg = vscode.workspace.getConfiguration('casl2');
+    assert.equal(cometCfg.get('comet2.uninitializedFill'), 'undefined');
+    assert.equal(cometCfg.get('tabAlignment.acceptSuggestionAndAlign'), true);
+
+    const commands = await vscode.commands.getCommands(true);
+    assert.ok(commands.includes('casl2.acceptSuggestionAndAlign'));
+
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'casl2',
+      content: '        LD',
+    });
+    const editor = await vscode.window.showTextDocument(doc);
+    editor.selection = new vscode.Selection(0, 10, 0, 10);
+
+    await vscode.commands.executeCommand('casl2.acceptSuggestionAndAlign');
+    assert.equal(editor.document.lineAt(0).text, '        LD      ');
+    assert.equal(editor.selection.active.character, 16);
+  });
 });

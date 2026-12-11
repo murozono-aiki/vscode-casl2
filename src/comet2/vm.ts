@@ -1,7 +1,23 @@
 import { UninitializedFill } from '../casl2/types';
 import { disassembleInstruction } from './disassembler';
-import { decodeJisX0201Byte, decodeJisX0201Words, encodeJisX0201String } from './jisx0201';
+import { decodeJisX0201Byte, encodeJisX0201String } from './jisx0201';
 import { COMET2_OPCODES, formatHex4 } from './opcodes';
+import {
+  ALL_UNKNOWN_WORD,
+  BDD_FALSE,
+  BDD_TRUE,
+  BddManager,
+  SymFlagRegister,
+  SymWord,
+  concreteWord,
+  formatSymAsciiByte,
+  formatSymFlagBit,
+  formatSymWordHex,
+  formatSymWordSigned,
+  getKnownMaskAndValue,
+  symWordCacheKey,
+  toSigned16,
+} from './symbolic';
 import {
   AssembledProgram,
   BreakpointInfo,
@@ -15,11 +31,7 @@ import {
 export const DEFAULT_STACK_BASE = 0xff00;
 export const OS_HALT_ADDRESS = 0xffff;
 export const DEFAULT_MAX_STEPS = 100_000;
-
-function toSigned16(u16: number): number {
-  const v = u16 & 0xffff;
-  return (v & 0x8000) !== 0 ? v - 0x10000 : v;
-}
+export const DEFAULT_UNINITIALIZED_FILL: UninitializedFill = 'undefined';
 
 class SimplePrng {
   private state: number;
@@ -43,14 +55,23 @@ class SimplePrng {
  */
 export class Comet2VM {
   public readonly memory = new Uint16Array(65536);
-  public readonly gr = new Uint16Array(8);
+  private readonly memoryInitialized = new Uint8Array(65536);
+  private readonly symMemory = new Map<number, SymWord>();
+  private readonly symReadCache = new Map<string, SymWord>();
+
+  private readonly rawGr = new Uint16Array(8);
+  private readonly symGr: SymWord[] = Array.from({ length: 8 }, () => concreteWord(0));
+  public readonly gr: Uint16Array;
+
   public sp = DEFAULT_STACK_BASE;
   public pr = 0;
-  public fr: FlagRegister = { of: 0, sf: 0, zf: 1 };
+  private symFr: SymFlagRegister = { of: BDD_FALSE, sf: BDD_FALSE, zf: BDD_TRUE };
   public stepCount = 0;
   public status: VmStopReason = 'halted';
+  public lastStopDetail = '';
 
-  private uninitializedFill: UninitializedFill = 'zero';
+  private bdd = new BddManager();
+  private uninitializedFill: UninitializedFill = DEFAULT_UNINITIALIZED_FILL;
   private maxSteps = DEFAULT_MAX_STEPS;
   private stackBase = DEFAULT_STACK_BASE;
   private prng: SimplePrng | null = null;
@@ -58,11 +79,44 @@ export class Comet2VM {
   private nextBreakpointId = 1;
 
   constructor(program?: AssembledProgram, options?: VmOptions) {
+    this.gr = new Proxy(this.rawGr, {
+      get: (target, prop) => {
+        const val = Reflect.get(target, prop, target);
+        return typeof val === 'function' ? val.bind(target) : val;
+      },
+      set: (target, prop, value) => {
+        if (typeof prop === 'string' && /^[0-7]$/.test(prop)) {
+          const idx = Number.parseInt(prop, 10);
+          const u16 = Number(value) & 0xffff;
+          target[idx] = u16;
+          this.symGr[idx] = concreteWord(u16);
+          return true;
+        }
+        return Reflect.set(target, prop, value, target);
+      },
+    });
+
     if (program) {
       this.load(program, options);
     } else {
       this.resetStateOnly(options);
     }
+  }
+
+  public get fr(): FlagRegister {
+    return {
+      of: this.symFr.of === BDD_TRUE ? 1 : 0,
+      sf: this.symFr.sf === BDD_TRUE ? 1 : 0,
+      zf: this.symFr.zf === BDD_TRUE ? 1 : 0,
+    };
+  }
+
+  public set fr(value: FlagRegister) {
+    this.symFr = {
+      of: value.of ? BDD_TRUE : BDD_FALSE,
+      sf: value.sf ? BDD_TRUE : BDD_FALSE,
+      zf: value.zf ? BDD_TRUE : BDD_FALSE,
+    };
   }
 
   private nextRandomUint16(): number {
@@ -111,21 +165,61 @@ export class Comet2VM {
     };
   }
 
+  private nextFillSymWord(): SymWord {
+    if (this.uninitializedFill === 'undefined') {
+      return this.bdd.freshWord();
+    }
+    return concreteWord(this.nextFillWord());
+  }
+
+  private nextFillSymFlags(): SymFlagRegister {
+    if (this.uninitializedFill === 'undefined') {
+      return this.bdd.freshFlags();
+    }
+    const f = this.nextFillFlags();
+    return {
+      of: f.of ? BDD_TRUE : BDD_FALSE,
+      sf: f.sf ? BDD_TRUE : BDD_FALSE,
+      zf: f.zf ? BDD_TRUE : BDD_FALSE,
+    };
+  }
+
   private resetStateOnly(options?: VmOptions): void {
-    this.uninitializedFill = options?.uninitializedFill ?? 'zero';
+    this.uninitializedFill = options?.uninitializedFill ?? DEFAULT_UNINITIALIZED_FILL;
     this.maxSteps = Math.max(1, options?.maxSteps ?? DEFAULT_MAX_STEPS);
     this.stackBase = (options?.stackBase ?? DEFAULT_STACK_BASE) & 0xffff;
     this.prng = options?.randomSeed !== undefined ? new SimplePrng(options.randomSeed) : null;
 
-    for (let i = 0; i < this.memory.length; i += 1) {
-      this.memory[i] = this.nextFillWord();
+    this.bdd = new BddManager();
+    this.symMemory.clear();
+    this.symReadCache.clear();
+    this.lastStopDetail = '';
+
+    if (this.uninitializedFill === 'undefined') {
+      this.memory.fill(0);
+      this.memoryInitialized.fill(0);
+      for (let r = 0; r < 8; r += 1) {
+        this.setGrWord(r, this.bdd.freshWord());
+      }
+      this.symFr = this.bdd.freshFlags();
+    } else {
+      for (let i = 0; i < this.memory.length; i += 1) {
+        this.memory[i] = this.nextFillWord();
+      }
+      this.memoryInitialized.fill(1);
+      for (let r = 0; r < 8; r += 1) {
+        this.setGrWord(r, concreteWord(this.nextFillWord()));
+      }
+      const f = this.nextFillFlags();
+      this.symFr = {
+        of: f.of ? BDD_TRUE : BDD_FALSE,
+        sf: f.sf ? BDD_TRUE : BDD_FALSE,
+        zf: f.zf ? BDD_TRUE : BDD_FALSE,
+      };
     }
-    for (let r = 0; r < 8; r += 1) {
-      this.gr[r] = this.nextFillWord();
-    }
-    this.fr = this.nextFillFlags();
+
     this.sp = this.stackBase;
-    this.memory[this.stackBase] = OS_HALT_ADDRESS;
+    this.writeMemoryWord(this.stackBase, concreteWord(OS_HALT_ADDRESS));
     this.pr = 0;
     this.stepCount = 0;
     this.status = 'running';
@@ -133,26 +227,94 @@ export class Comet2VM {
 
   /**
    * アセンブル済みプログラムを主記憶へロードし、CPU 状態を初期化する。
-   * DS 領域や未使用メモリ／汎用レジスタは uninitializedFill 設定に従って埋められる。
+   * DS 領域や未使用メモリ／汎用レジスタは uninitializedFill 設定に従って初期化される。
    */
   public load(program: AssembledProgram, options?: VmOptions): void {
     this.resetStateOnly(options);
     for (let i = 0; i < program.words.length; i += 1) {
       if (program.initializedMask[i] === 1) {
         const addr = (program.loadAddress + i) & 0xffff;
-        this.memory[addr] = program.words[i];
+        this.writeMemoryWord(addr, concreteWord(program.words[i]));
       }
     }
     this.pr = program.entryAddress & 0xffff;
     this.status = 'running';
   }
 
+  public getGrWord(r: number): SymWord {
+    return this.symGr[r & 7];
+  }
+
+  public setGrWord(r: number, word: SymWord): void {
+    const idx = r & 7;
+    this.symGr[idx] = word;
+    this.rawGr[idx] = word.concrete !== null ? word.concrete : getKnownMaskAndValue(word).knownValue;
+  }
+
+  public getSymFlags(): SymFlagRegister {
+    return { ...this.symFr };
+  }
+
+  public setSymFlags(flags: SymFlagRegister): void {
+    this.symFr = { ...flags };
+  }
+
+  /**
+   * 副作用なしでメモリ内容を取得する（表示・逆アセンブル・変数インスペクタ用）。
+   */
+  public peekMemoryWord(address: number): SymWord {
+    const addr = address & 0xffff;
+    if (this.memoryInitialized[addr] === 1) {
+      return concreteWord(this.memory[addr]);
+    }
+    const existing = this.symMemory.get(addr);
+    if (existing) {
+      return existing;
+    }
+    return ALL_UNKNOWN_WORD;
+  }
+
+  /**
+   * メモリを読み込む。'undefined' モードで未参照番地の場合は初回アクセス時に記号ビット列を遅延割当する。
+   */
+  public readMemoryWord(address: number): SymWord {
+    const addr = address & 0xffff;
+    if (this.memoryInitialized[addr] === 1) {
+      return concreteWord(this.memory[addr]);
+    }
+    const existing = this.symMemory.get(addr);
+    if (existing) {
+      return existing;
+    }
+    if (this.uninitializedFill === 'undefined') {
+      const w = this.bdd.freshWord();
+      this.symMemory.set(addr, w);
+      this.memory[addr] = getKnownMaskAndValue(w).knownValue;
+      return w;
+    }
+    return concreteWord(this.memory[addr]);
+  }
+
+  public writeMemoryWord(address: number, word: SymWord): void {
+    const addr = address & 0xffff;
+    this.symReadCache.clear();
+    if (word.concrete !== null) {
+      this.memory[addr] = word.concrete;
+      this.memoryInitialized[addr] = 1;
+      this.symMemory.delete(addr);
+    } else {
+      this.memory[addr] = getKnownMaskAndValue(word).knownValue;
+      this.memoryInitialized[addr] = 0;
+      this.symMemory.set(addr, word);
+    }
+  }
+
   public getState(): CpuState {
     return {
-      gr: Array.from(this.gr),
+      gr: Array.from(this.rawGr),
       sp: this.sp,
       pr: this.pr,
-      fr: { ...this.fr },
+      fr: this.fr,
     };
   }
 
@@ -192,88 +354,125 @@ export class Comet2VM {
   }
 
   public writeMemory(address: number, value: number): void {
-    this.memory[address & 0xffff] = value & 0xffff;
+    this.writeMemoryWord(address, concreteWord(value));
   }
 
   public setPR(address: number): void {
     this.pr = address & 0xffff;
-    if (this.status === 'halted' || this.status === 'maxSteps' || this.status === 'illegalInstruction') {
+    if (this.status !== 'halted') {
       this.status = 'running';
+      this.lastStopDetail = '';
     }
   }
 
-  private setArithmeticFlags(signedResult: number): number {
-    const res16 = signedResult & 0xffff;
-    this.fr = {
-      of: signedResult < -32768 || signedResult > 32767 ? 1 : 0,
-      sf: (res16 & 0x8000) !== 0 ? 1 : 0,
-      zf: res16 === 0 ? 1 : 0,
-    };
-    return res16;
+  public resume(): void {
+    if (this.status !== 'halted') {
+      this.status = 'running';
+      this.lastStopDetail = '';
+    }
   }
 
-  private setLogicalFlags(unsignedResult: number): number {
-    const res16 = unsignedResult & 0xffff;
-    this.fr = {
-      of: unsignedResult < 0 || unsignedResult > 65535 ? 1 : 0,
-      sf: (res16 & 0x8000) !== 0 ? 1 : 0,
-      zf: res16 === 0 ? 1 : 0,
+  private setZeroOverflowFlags(word: SymWord): SymWord {
+    this.symFr = {
+      of: BDD_FALSE,
+      sf: this.bdd.signFlag(word),
+      zf: this.bdd.zeroFlag(word),
     };
-    return res16;
+    return word;
   }
 
-  private setZeroOverflowFlags(res16: number): number {
-    const masked = res16 & 0xffff;
-    this.fr = {
-      of: 0,
-      sf: (masked & 0x8000) !== 0 ? 1 : 0,
-      zf: masked === 0 ? 1 : 0,
-    };
-    return masked;
+  private readMemoryAtEa(ea: SymWord, prevPr: number, mnemonic: string, io: Comet2IO): SymWord {
+    if (ea.concrete !== null) {
+      return this.readMemoryWord(ea.concrete);
+    }
+    io.writeWarning?.(
+      `[警告] #${formatHex4(prevPr)} の ${mnemonic} 命令で実効アドレスが不定 (#${formatSymWordHex(ea)}) のため、読込値を不定として続行します。`
+    );
+    const key = symWordCacheKey(ea);
+    if (key !== null) {
+      const cached = this.symReadCache.get(key);
+      if (cached) {
+        return cached;
+      }
+    }
+    const w = this.bdd.freshWord();
+    if (key !== null) {
+      this.symReadCache.set(key, w);
+    }
+    return w;
   }
 
-  private executeShift(
-    op: number,
-    r: number,
-    shiftCount: number
+  private writeMemoryAtEa(
+    ea: SymWord,
+    value: SymWord,
+    prevPr: number,
+    mnemonic: string,
+    io: Comet2IO
   ): void {
-    let val = this.gr[r];
-    if (shiftCount === 0) {
-      this.fr = {
-        of: 0,
-        sf: (val & 0x8000) !== 0 ? 1 : 0,
-        zf: val === 0 ? 1 : 0,
-      };
+    if (ea.concrete !== null) {
+      this.writeMemoryWord(ea.concrete, value);
       return;
     }
+    this.symReadCache.clear();
+    io.writeWarning?.(
+      `[警告] #${formatHex4(prevPr)} の ${mnemonic} 命令で実効アドレスが不定 (#${formatSymWordHex(ea)}) のため、メモリ書込をスキップして続行します。`
+    );
+  }
 
-    const steps = Math.min(shiftCount, 17);
-    const signBit = val & 0x8000;
-    let lastOut: 0 | 1 = 0;
-
-    for (let i = 0; i < steps; i += 1) {
-      if (op === COMET2_OPCODES.SLA) {
-        lastOut = (val & 0x4000) !== 0 ? 1 : 0;
-        val = signBit | ((val << 1) & 0x7ffe);
-      } else if (op === COMET2_OPCODES.SRA) {
-        lastOut = (val & 0x0001) !== 0 ? 1 : 0;
-        val = signBit | ((val >> 1) & 0x3fff) | (signBit !== 0 ? 0x4000 : 0);
-      } else if (op === COMET2_OPCODES.SLL) {
-        lastOut = (val & 0x8000) !== 0 ? 1 : 0;
-        val = (val << 1) & 0xffff;
+  private async handleConditionalJump(
+    mnemonic: 'JMI' | 'JNZ' | 'JZE' | 'JPL' | 'JOV',
+    condBit: number,
+    flagDesc: string,
+    ea: SymWord,
+    prevPr: number,
+    io: Comet2IO
+  ): Promise<VmStopReason> {
+    let shouldJump: boolean;
+    if (condBit === BDD_TRUE) {
+      shouldJump = true;
+    } else if (condBit === BDD_FALSE) {
+      shouldJump = false;
+    } else {
+      io.writeWarning?.(
+        `[警告] #${formatHex4(prevPr)} の ${mnemonic} 命令は参照フラグが不定です (${flagDesc})。分岐先: #${formatSymWordHex(ea)}`
+      );
+      if (io.resolveUndefinedBranch) {
+        const choice = await io.resolveUndefinedBranch({
+          mnemonic,
+          instructionAddress: prevPr,
+          targetAddress: ea,
+          flagDescription: flagDesc,
+        });
+        if (choice === 'stop') {
+          this.pr = prevPr;
+          this.stepCount -= 1;
+          this.status = 'undefinedBranchStopped';
+          this.lastStopDetail = `#${formatHex4(prevPr)} の ${mnemonic} 命令（不定フラグ: ${flagDesc}）でユーザーにより停止されました。`;
+          return 'undefinedBranchStopped';
+        }
+        shouldJump = choice === 'jump';
       } else {
-        // SRL
-        lastOut = (val & 0x0001) !== 0 ? 1 : 0;
-        val = (val >> 1) & 0x7fff;
+        this.pr = prevPr;
+        this.stepCount -= 1;
+        this.status = 'undefinedBranchStopped';
+        this.lastStopDetail = `#${formatHex4(prevPr)} の ${mnemonic} 命令で参照フラグが不定 (${flagDesc}) のため停止しました。`;
+        return 'undefinedBranchStopped';
       }
     }
 
-    this.gr[r] = val;
-    this.fr = {
-      of: lastOut,
-      sf: (val & 0x8000) !== 0 ? 1 : 0,
-      zf: val === 0 ? 1 : 0,
-    };
+    if (shouldJump) {
+      if (ea.concrete === null) {
+        this.pr = prevPr;
+        this.stepCount -= 1;
+        this.status = 'undefinedJump';
+        this.lastStopDetail = `#${formatHex4(prevPr)} の ${mnemonic} 命令で分岐先アドレスが不定 (#${formatSymWordHex(ea)}) のため停止しました。`;
+        io.writeWarning?.(`[警告] ${this.lastStopDetail}`);
+        return 'undefinedJump';
+      }
+      this.pr = ea.concrete;
+    }
+
+    return 'running';
   }
 
   /**
@@ -284,129 +483,157 @@ export class Comet2VM {
       return 'halted';
     }
 
-    const fetchWord = (): number => {
-      const w = this.memory[this.pr];
-      this.pr = (this.pr + 1) & 0xffff;
-      return w;
-    };
+    const prevPr = this.pr;
+    const word1Sym = this.readMemoryWord(this.pr);
+    this.pr = (this.pr + 1) & 0xffff;
 
-    const word1 = fetchWord();
+    if (word1Sym.concrete === null) {
+      this.pr = prevPr;
+      this.status = 'undefinedInstruction';
+      this.lastStopDetail = `命令語が不定 (#${formatSymWordHex(word1Sym)}) のため停止しました (PR=#${formatHex4(prevPr)})。`;
+      io.writeWarning?.(`[警告] ${this.lastStopDetail}`);
+      return 'undefinedInstruction';
+    }
+
+    const word1 = word1Sym.concrete;
     const op = (word1 >> 8) & 0xff;
     const r = (word1 >> 4) & 0x0f;
     const x = word1 & 0x0f;
 
-    const getEffectiveAddress = (): number => {
-      const adr = fetchWord();
-      return x >= 1 && x <= 7 ? (adr + this.gr[x]) & 0xffff : adr;
+    const getEffectiveAddressWord = (): SymWord => {
+      const adrWord = this.readMemoryWord(this.pr);
+      this.pr = (this.pr + 1) & 0xffff;
+      return x >= 1 && x <= 7 ? this.bdd.wordAddWrap(adrWord, this.symGr[x]) : adrWord;
     };
 
     this.stepCount += 1;
+    this.lastStopDetail = '';
 
     switch (op) {
       case COMET2_OPCODES.NOP:
         break;
 
       case COMET2_OPCODES.LD_R:
-        this.gr[r] = this.setZeroOverflowFlags(this.gr[x]);
+        this.setGrWord(r, this.setZeroOverflowFlags(this.symGr[x]));
         break;
       case COMET2_OPCODES.LD_M: {
-        const ea = getEffectiveAddress();
-        this.gr[r] = this.setZeroOverflowFlags(this.memory[ea]);
+        const ea = getEffectiveAddressWord();
+        const val = this.readMemoryAtEa(ea, prevPr, 'LD', io);
+        this.setGrWord(r, this.setZeroOverflowFlags(val));
         break;
       }
       case COMET2_OPCODES.ST: {
-        const ea = getEffectiveAddress();
-        this.memory[ea] = this.gr[r];
+        const ea = getEffectiveAddressWord();
+        this.writeMemoryAtEa(ea, this.symGr[r], prevPr, 'ST', io);
         break;
       }
       case COMET2_OPCODES.LAD: {
-        const ea = getEffectiveAddress();
-        this.gr[r] = ea;
+        const ea = getEffectiveAddressWord();
+        this.setGrWord(r, ea);
         break;
       }
 
-      case COMET2_OPCODES.ADDA_R:
-        this.gr[r] = this.setArithmeticFlags(toSigned16(this.gr[r]) + toSigned16(this.gr[x]));
+      case COMET2_OPCODES.ADDA_R: {
+        const res = this.bdd.wordAdd(this.symGr[r], this.symGr[x], 'adda');
+        this.setGrWord(r, res.result);
+        this.symFr = res.flags;
         break;
+      }
       case COMET2_OPCODES.ADDA_M: {
-        const ea = getEffectiveAddress();
-        this.gr[r] = this.setArithmeticFlags(
-          toSigned16(this.gr[r]) + toSigned16(this.memory[ea])
-        );
+        const ea = getEffectiveAddressWord();
+        const memVal = this.readMemoryAtEa(ea, prevPr, 'ADDA', io);
+        const res = this.bdd.wordAdd(this.symGr[r], memVal, 'adda');
+        this.setGrWord(r, res.result);
+        this.symFr = res.flags;
         break;
       }
-      case COMET2_OPCODES.SUBA_R:
-        this.gr[r] = this.setArithmeticFlags(toSigned16(this.gr[r]) - toSigned16(this.gr[x]));
+      case COMET2_OPCODES.SUBA_R: {
+        const res = this.bdd.wordSub(this.symGr[r], this.symGr[x], 'suba');
+        this.setGrWord(r, res.result);
+        this.symFr = res.flags;
         break;
+      }
       case COMET2_OPCODES.SUBA_M: {
-        const ea = getEffectiveAddress();
-        this.gr[r] = this.setArithmeticFlags(
-          toSigned16(this.gr[r]) - toSigned16(this.memory[ea])
-        );
+        const ea = getEffectiveAddressWord();
+        const memVal = this.readMemoryAtEa(ea, prevPr, 'SUBA', io);
+        const res = this.bdd.wordSub(this.symGr[r], memVal, 'suba');
+        this.setGrWord(r, res.result);
+        this.symFr = res.flags;
         break;
       }
-      case COMET2_OPCODES.ADDL_R:
-        this.gr[r] = this.setLogicalFlags(this.gr[r] + this.gr[x]);
+      case COMET2_OPCODES.ADDL_R: {
+        const res = this.bdd.wordAdd(this.symGr[r], this.symGr[x], 'addl');
+        this.setGrWord(r, res.result);
+        this.symFr = res.flags;
         break;
+      }
       case COMET2_OPCODES.ADDL_M: {
-        const ea = getEffectiveAddress();
-        this.gr[r] = this.setLogicalFlags(this.gr[r] + this.memory[ea]);
+        const ea = getEffectiveAddressWord();
+        const memVal = this.readMemoryAtEa(ea, prevPr, 'ADDL', io);
+        const res = this.bdd.wordAdd(this.symGr[r], memVal, 'addl');
+        this.setGrWord(r, res.result);
+        this.symFr = res.flags;
         break;
       }
-      case COMET2_OPCODES.SUBL_R:
-        this.gr[r] = this.setLogicalFlags(this.gr[r] - this.gr[x]);
+      case COMET2_OPCODES.SUBL_R: {
+        const res = this.bdd.wordSub(this.symGr[r], this.symGr[x], 'subl');
+        this.setGrWord(r, res.result);
+        this.symFr = res.flags;
         break;
+      }
       case COMET2_OPCODES.SUBL_M: {
-        const ea = getEffectiveAddress();
-        this.gr[r] = this.setLogicalFlags(this.gr[r] - this.memory[ea]);
+        const ea = getEffectiveAddressWord();
+        const memVal = this.readMemoryAtEa(ea, prevPr, 'SUBL', io);
+        const res = this.bdd.wordSub(this.symGr[r], memVal, 'subl');
+        this.setGrWord(r, res.result);
+        this.symFr = res.flags;
         break;
       }
 
       case COMET2_OPCODES.AND_R:
-        this.gr[r] = this.setZeroOverflowFlags(this.gr[r] & this.gr[x]);
+        this.setGrWord(r, this.setZeroOverflowFlags(this.bdd.wordAnd(this.symGr[r], this.symGr[x])));
         break;
       case COMET2_OPCODES.AND_M: {
-        const ea = getEffectiveAddress();
-        this.gr[r] = this.setZeroOverflowFlags(this.gr[r] & this.memory[ea]);
+        const ea = getEffectiveAddressWord();
+        const memVal = this.readMemoryAtEa(ea, prevPr, 'AND', io);
+        this.setGrWord(r, this.setZeroOverflowFlags(this.bdd.wordAnd(this.symGr[r], memVal)));
         break;
       }
       case COMET2_OPCODES.OR_R:
-        this.gr[r] = this.setZeroOverflowFlags(this.gr[r] | this.gr[x]);
+        this.setGrWord(r, this.setZeroOverflowFlags(this.bdd.wordOr(this.symGr[r], this.symGr[x])));
         break;
       case COMET2_OPCODES.OR_M: {
-        const ea = getEffectiveAddress();
-        this.gr[r] = this.setZeroOverflowFlags(this.gr[r] | this.memory[ea]);
+        const ea = getEffectiveAddressWord();
+        const memVal = this.readMemoryAtEa(ea, prevPr, 'OR', io);
+        this.setGrWord(r, this.setZeroOverflowFlags(this.bdd.wordOr(this.symGr[r], memVal)));
         break;
       }
       case COMET2_OPCODES.XOR_R:
-        this.gr[r] = this.setZeroOverflowFlags(this.gr[r] ^ this.gr[x]);
+        this.setGrWord(r, this.setZeroOverflowFlags(this.bdd.wordXor(this.symGr[r], this.symGr[x])));
         break;
       case COMET2_OPCODES.XOR_M: {
-        const ea = getEffectiveAddress();
-        this.gr[r] = this.setZeroOverflowFlags(this.gr[r] ^ this.memory[ea]);
+        const ea = getEffectiveAddressWord();
+        const memVal = this.readMemoryAtEa(ea, prevPr, 'XOR', io);
+        this.setGrWord(r, this.setZeroOverflowFlags(this.bdd.wordXor(this.symGr[r], memVal)));
         break;
       }
 
-      case COMET2_OPCODES.CPA_R: {
-        const diff = toSigned16(this.gr[r]) - toSigned16(this.gr[x]);
-        this.fr = { of: 0, sf: diff < 0 ? 1 : 0, zf: diff === 0 ? 1 : 0 };
+      case COMET2_OPCODES.CPA_R:
+        this.symFr = this.bdd.wordCompare(this.symGr[r], this.symGr[x], 'cpa');
         break;
-      }
       case COMET2_OPCODES.CPA_M: {
-        const ea = getEffectiveAddress();
-        const diff = toSigned16(this.gr[r]) - toSigned16(this.memory[ea]);
-        this.fr = { of: 0, sf: diff < 0 ? 1 : 0, zf: diff === 0 ? 1 : 0 };
+        const ea = getEffectiveAddressWord();
+        const memVal = this.readMemoryAtEa(ea, prevPr, 'CPA', io);
+        this.symFr = this.bdd.wordCompare(this.symGr[r], memVal, 'cpa');
         break;
       }
-      case COMET2_OPCODES.CPL_R: {
-        const diff = this.gr[r] - this.gr[x];
-        this.fr = { of: 0, sf: diff < 0 ? 1 : 0, zf: diff === 0 ? 1 : 0 };
+      case COMET2_OPCODES.CPL_R:
+        this.symFr = this.bdd.wordCompare(this.symGr[r], this.symGr[x], 'cpl');
         break;
-      }
       case COMET2_OPCODES.CPL_M: {
-        const ea = getEffectiveAddress();
-        const diff = this.gr[r] - this.memory[ea];
-        this.fr = { of: 0, sf: diff < 0 ? 1 : 0, zf: diff === 0 ? 1 : 0 };
+        const ea = getEffectiveAddressWord();
+        const memVal = this.readMemoryAtEa(ea, prevPr, 'CPL', io);
+        this.symFr = this.bdd.wordCompare(this.symGr[r], memVal, 'cpl');
         break;
       }
 
@@ -414,72 +641,153 @@ export class Comet2VM {
       case COMET2_OPCODES.SRA:
       case COMET2_OPCODES.SLL:
       case COMET2_OPCODES.SRL: {
-        const ea = getEffectiveAddress();
-        this.executeShift(op, r, ea);
+        const ea = getEffectiveAddressWord();
+        const shiftName =
+          op === COMET2_OPCODES.SLA
+            ? 'SLA'
+            : op === COMET2_OPCODES.SRA
+              ? 'SRA'
+              : op === COMET2_OPCODES.SLL
+                ? 'SLL'
+                : 'SRL';
+        if (ea.concrete === null) {
+          io.writeWarning?.(
+            `[警告] #${formatHex4(prevPr)} の ${shiftName} 命令でシフト量 (#${formatSymWordHex(ea)}) が不定のため、シフト後のビットを不定として続行します。`
+          );
+        }
+        const shifted = this.bdd.wordShift(shiftName, this.symGr[r], ea);
+        this.setGrWord(r, shifted.result);
+        this.symFr = shifted.flags;
         break;
       }
 
       case COMET2_OPCODES.JMI: {
-        const ea = getEffectiveAddress();
-        if (this.fr.sf === 1) {
-          this.pr = ea;
+        const ea = getEffectiveAddressWord();
+        const reason = await this.handleConditionalJump(
+          'JMI',
+          this.symFr.sf,
+          `SF=${formatSymFlagBit(this.symFr.sf)}`,
+          ea,
+          prevPr,
+          io
+        );
+        if (reason !== 'running') {
+          return reason;
         }
         break;
       }
       case COMET2_OPCODES.JNZ: {
-        const ea = getEffectiveAddress();
-        if (this.fr.zf === 0) {
-          this.pr = ea;
+        const ea = getEffectiveAddressWord();
+        const reason = await this.handleConditionalJump(
+          'JNZ',
+          this.bdd.not(this.symFr.zf),
+          `ZF=${formatSymFlagBit(this.symFr.zf)}`,
+          ea,
+          prevPr,
+          io
+        );
+        if (reason !== 'running') {
+          return reason;
         }
         break;
       }
       case COMET2_OPCODES.JZE: {
-        const ea = getEffectiveAddress();
-        if (this.fr.zf === 1) {
-          this.pr = ea;
+        const ea = getEffectiveAddressWord();
+        const reason = await this.handleConditionalJump(
+          'JZE',
+          this.symFr.zf,
+          `ZF=${formatSymFlagBit(this.symFr.zf)}`,
+          ea,
+          prevPr,
+          io
+        );
+        if (reason !== 'running') {
+          return reason;
         }
         break;
       }
       case COMET2_OPCODES.JUMP: {
-        const ea = getEffectiveAddress();
-        this.pr = ea;
+        const ea = getEffectiveAddressWord();
+        if (ea.concrete === null) {
+          this.pr = prevPr;
+          this.stepCount -= 1;
+          this.status = 'undefinedJump';
+          this.lastStopDetail = `#${formatHex4(prevPr)} の JUMP 命令で分岐先アドレスが不定 (#${formatSymWordHex(ea)}) のため停止しました。`;
+          io.writeWarning?.(`[警告] ${this.lastStopDetail}`);
+          return 'undefinedJump';
+        }
+        this.pr = ea.concrete;
         break;
       }
       case COMET2_OPCODES.JPL: {
-        const ea = getEffectiveAddress();
-        if (this.fr.sf === 0 && this.fr.zf === 0) {
-          this.pr = ea;
+        const ea = getEffectiveAddressWord();
+        const cond = this.bdd.and(this.bdd.not(this.symFr.sf), this.bdd.not(this.symFr.zf));
+        const reason = await this.handleConditionalJump(
+          'JPL',
+          cond,
+          `SF=${formatSymFlagBit(this.symFr.sf)}, ZF=${formatSymFlagBit(this.symFr.zf)}`,
+          ea,
+          prevPr,
+          io
+        );
+        if (reason !== 'running') {
+          return reason;
         }
         break;
       }
       case COMET2_OPCODES.JOV: {
-        const ea = getEffectiveAddress();
-        if (this.fr.of === 1) {
-          this.pr = ea;
+        const ea = getEffectiveAddressWord();
+        const reason = await this.handleConditionalJump(
+          'JOV',
+          this.symFr.of,
+          `OF=${formatSymFlagBit(this.symFr.of)}`,
+          ea,
+          prevPr,
+          io
+        );
+        if (reason !== 'running') {
+          return reason;
         }
         break;
       }
 
       case COMET2_OPCODES.PUSH: {
-        const ea = getEffectiveAddress();
+        const ea = getEffectiveAddressWord();
         this.sp = (this.sp - 1) & 0xffff;
-        this.memory[this.sp] = ea;
+        this.writeMemoryWord(this.sp, ea);
         break;
       }
       case COMET2_OPCODES.POP: {
-        this.gr[r] = this.memory[this.sp];
+        this.setGrWord(r, this.readMemoryWord(this.sp));
         this.sp = (this.sp + 1) & 0xffff;
         break;
       }
       case COMET2_OPCODES.CALL: {
-        const ea = getEffectiveAddress();
+        const ea = getEffectiveAddressWord();
+        if (ea.concrete === null) {
+          this.pr = prevPr;
+          this.stepCount -= 1;
+          this.status = 'undefinedJump';
+          this.lastStopDetail = `#${formatHex4(prevPr)} の CALL 命令で呼出先アドレスが不定 (#${formatSymWordHex(ea)}) のため停止しました。`;
+          io.writeWarning?.(`[警告] ${this.lastStopDetail}`);
+          return 'undefinedJump';
+        }
         this.sp = (this.sp - 1) & 0xffff;
-        this.memory[this.sp] = this.pr;
-        this.pr = ea;
+        this.writeMemoryWord(this.sp, concreteWord(this.pr));
+        this.pr = ea.concrete;
         break;
       }
       case COMET2_OPCODES.RET: {
-        const retAddr = this.memory[this.sp];
+        const retWord = this.readMemoryWord(this.sp);
+        if (retWord.concrete === null) {
+          this.pr = prevPr;
+          this.stepCount -= 1;
+          this.status = 'undefinedJump';
+          this.lastStopDetail = `#${formatHex4(prevPr)} の RET 命令で戻り先アドレスが不定 (#${formatSymWordHex(retWord)}) のため停止しました。`;
+          io.writeWarning?.(`[警告] ${this.lastStopDetail}`);
+          return 'undefinedJump';
+        }
+        const retAddr = retWord.concrete;
         this.sp = (this.sp + 1) & 0xffff;
         this.pr = retAddr;
         if (retAddr === OS_HALT_ADDRESS && this.sp === ((this.stackBase + 1) & 0xffff)) {
@@ -489,39 +797,83 @@ export class Comet2VM {
         break;
       }
       case COMET2_OPCODES.SVC: {
-        const ea = getEffectiveAddress();
-        if (ea === 1) {
+        const ea = getEffectiveAddressWord();
+        if (ea.concrete === 1) {
           // IN: GR1=入力領域先頭, GR2=文字数格納領域
+          const bufWord = this.symGr[1];
+          const lenWord = this.symGr[2];
+          if (bufWord.concrete === null || lenWord.concrete === null) {
+            io.writeWarning?.(
+              `[警告] #${formatHex4(prevPr)} の IN 命令で領域アドレス (GR1/GR2) が不定のため入力処理をスキップしました。`
+            );
+            this.symFr = this.nextFillSymFlags();
+            break;
+          }
           const input = await io.readLine();
-          const bufAddr = this.gr[1];
-          const lenAddr = this.gr[2];
+          const bufAddr = bufWord.concrete;
+          const lenAddr = lenWord.concrete;
           if (input === null) {
-            this.memory[lenAddr] = 0xffff; // EOF (-1)
+            this.writeMemoryWord(lenAddr, concreteWord(0xffff)); // EOF (-1)
           } else {
             const bytes = encodeJisX0201String(input).slice(0, 256);
             for (let k = 0; k < bytes.length; k += 1) {
-              this.memory[(bufAddr + k) & 0xffff] = bytes[k];
+              this.writeMemoryWord((bufAddr + k) & 0xffff, concreteWord(bytes[k]));
             }
-            this.memory[lenAddr] = bytes.length;
+            this.writeMemoryWord(lenAddr, concreteWord(bytes.length));
           }
-          this.fr = this.nextFillFlags();
-        } else if (ea === 2) {
+          this.symFr = this.nextFillSymFlags();
+        } else if (ea.concrete === 2) {
           // OUT: GR1=出力領域先頭, GR2=文字数格納領域
-          const bufAddr = this.gr[1];
-          const lenAddr = this.gr[2];
-          const rawLen = toSigned16(this.memory[lenAddr]);
+          const bufWord = this.symGr[1];
+          const lenWord = this.symGr[2];
+          if (bufWord.concrete === null || lenWord.concrete === null) {
+            io.writeWarning?.(
+              `[警告] #${formatHex4(prevPr)} の OUT 命令で領域アドレス (GR1/GR2) が不定のため出力処理をスキップしました。`
+            );
+            this.symFr = this.nextFillSymFlags();
+            break;
+          }
+          const bufAddr = bufWord.concrete;
+          const lenAddr = lenWord.concrete;
+          const lenValWord = this.readMemoryWord(lenAddr);
+          if (lenValWord.concrete === null) {
+            io.writeWarning?.(
+              `[警告] #${formatHex4(prevPr)} の OUT 命令で出力文字数 (#${formatHex4(lenAddr)}) が不定のため出力処理をスキップしました。`
+            );
+            this.symFr = this.nextFillSymFlags();
+            break;
+          }
+          const rawLen = toSigned16(lenValWord.concrete);
           const len = Math.max(0, Math.min(rawLen, 256));
-          const words: number[] = [];
+          let outText = '';
+          let hasUndefinedChar = false;
           for (let k = 0; k < len; k += 1) {
-            words.push(this.memory[(bufAddr + k) & 0xffff]);
+            const w = this.readMemoryWord((bufAddr + k) & 0xffff);
+            const { knownMask, knownValue } = getKnownMaskAndValue(w);
+            if ((knownMask & 0xff) === 0xff) {
+              outText += decodeJisX0201Byte(knownValue & 0xff, ' ');
+            } else {
+              outText += '-';
+              hasUndefinedChar = true;
+            }
           }
-          io.writeLine(decodeJisX0201Words(words));
-          this.fr = this.nextFillFlags();
+          if (hasUndefinedChar) {
+            io.writeWarning?.(
+              `[警告] #${formatHex4(prevPr)} の OUT 命令の出力領域に不定値が含まれています（'-' で表示）。`
+            );
+          }
+          io.writeLine(outText);
+          this.symFr = this.nextFillSymFlags();
         } else {
-          for (let g = 0; g < 8; g += 1) {
-            this.gr[g] = this.nextFillWord();
+          if (ea.concrete === null) {
+            io.writeWarning?.(
+              `[警告] #${formatHex4(prevPr)} の SVC 命令で呼出番号 (#${formatSymWordHex(ea)}) が不定です。`
+            );
           }
-          this.fr = this.nextFillFlags();
+          for (let g = 0; g < 8; g += 1) {
+            this.setGrWord(g, this.nextFillSymWord());
+          }
+          this.symFr = this.nextFillSymFlags();
         }
         break;
       }
@@ -577,20 +929,26 @@ export class Comet2VM {
    * 対話型シミュレータ向けのレジスタ表示文字列を生成する。
    */
   public formatRegisters(): string[] {
-    const dis = disassembleInstruction(this.memory, this.pr);
-    const frBits = `${this.fr.of}${this.fr.sf}${this.fr.zf}`;
-    const frVal = (this.fr.of << 2) | (this.fr.sf << 1) | this.fr.zf;
+    const dis = disassembleInstruction(this.memory, this.pr, (a) => this.peekMemoryWord(a));
+    const frBits = `${formatSymFlagBit(this.symFr.of)}${formatSymFlagBit(this.symFr.sf)}${formatSymFlagBit(this.symFr.zf)}`;
+    const frConcrete =
+      (this.symFr.of === BDD_FALSE || this.symFr.of === BDD_TRUE) &&
+      (this.symFr.sf === BDD_FALSE || this.symFr.sf === BDD_TRUE) &&
+      (this.symFr.zf === BDD_FALSE || this.symFr.zf === BDD_TRUE);
+    const frVal = frConcrete
+      ? String((this.symFr.of << 2) | (this.symFr.sf << 1) | this.symFr.zf).padStart(5, ' ')
+      : ' ----';
 
-    const fmtReg = (name: string, u16: number): string => {
-      const signed = String(toSigned16(u16)).padStart(6, ' ');
-      return `${name} #${formatHex4(u16)}(${signed})`;
+    const fmtReg = (name: string, word: SymWord): string => {
+      const signed = formatSymWordSigned(word).padStart(6, ' ');
+      return `${name} #${formatSymWordHex(word)}(${signed})`;
     };
 
     const lines: string[] = [
       `PR  #${formatHex4(this.pr)} [ ${dis.text.padEnd(20, ' ')} ]`,
-      `SP  #${formatHex4(this.sp)}(${String(toSigned16(this.sp)).padStart(6, ' ')})  FR  ${frBits}  (${String(frVal).padStart(5, ' ')}) <OSZ>`,
-      `${fmtReg('GR0', this.gr[0])}  ${fmtReg('GR1', this.gr[1])}  ${fmtReg('GR2', this.gr[2])}  ${fmtReg('GR3', this.gr[3])}`,
-      `${fmtReg('GR4', this.gr[4])}  ${fmtReg('GR5', this.gr[5])}  ${fmtReg('GR6', this.gr[6])}  ${fmtReg('GR7', this.gr[7])}`,
+      `SP  #${formatHex4(this.sp)}(${String(toSigned16(this.sp)).padStart(6, ' ')})  FR  ${frBits}  (${frVal}) <OSZ>`,
+      `${fmtReg('GR0', this.symGr[0])}  ${fmtReg('GR1', this.symGr[1])}  ${fmtReg('GR2', this.symGr[2])}  ${fmtReg('GR3', this.symGr[3])}`,
+      `${fmtReg('GR4', this.symGr[4])}  ${fmtReg('GR5', this.symGr[5])}  ${fmtReg('GR6', this.symGr[6])}  ${fmtReg('GR7', this.symGr[7])}`,
     ];
     return lines;
   }
@@ -609,9 +967,9 @@ export class Comet2VM {
       let asciiPart = '';
 
       for (let c = 0; c < cols && offset + c < wordCount; c += 1) {
-        const val = this.memory[(rowAddr + c) & 0xffff];
-        hexParts.push(formatHex4(val));
-        asciiPart += decodeJisX0201Byte(val & 0xff, '.');
+        const w = this.peekMemoryWord((rowAddr + c) & 0xffff);
+        hexParts.push(formatSymWordHex(w));
+        asciiPart += formatSymAsciiByte(w);
       }
 
       lines.push(`${formatHex4(rowAddr)}: ${hexParts.join(' ').padEnd(39, ' ')}  ${asciiPart}`);

@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { normalizeAlignmentConfig } from './casl2/formatter';
 import { AlignmentConfig, LabelScope, UninitializedFill } from './casl2/types';
 import { DEFAULT_DUMP_LINES } from './comet2/repl';
-import { DEFAULT_MAX_STEPS } from './comet2/vm';
+import { DEFAULT_MAX_STEPS, DEFAULT_UNINITIALIZED_FILL } from './comet2/vm';
 
 export interface EditorIndentOptions {
   readonly insertSpaces?: boolean | string;
@@ -86,8 +86,9 @@ export function loadComet2Config(
     rawScope === 'local' || rawScope === 'global' ? rawScope : 'global';
 
   const rawFill = cfg.get<string>('comet2.uninitializedFill');
-  let uninitializedFill: UninitializedFill = 'zero';
+  let uninitializedFill: UninitializedFill = DEFAULT_UNINITIALIZED_FILL;
   if (
+    rawFill === 'undefined' ||
     rawFill === 'zero' ||
     rawFill === 'ones' ||
     rawFill === 'random' ||
@@ -96,7 +97,7 @@ export function loadComet2Config(
     uninitializedFill = rawFill;
   } else if (rawFill !== undefined && outputChannel) {
     outputChannel.appendLine(
-      `[設定警告] casl2.comet2.uninitializedFill の値 (${String(rawFill)}) が不正なため、"zero" を使用します。`
+      `[設定警告] casl2.comet2.uninitializedFill の値 (${String(rawFill)}) が不正なため、"${DEFAULT_UNINITIALIZED_FILL}" を使用します。`
     );
   }
 

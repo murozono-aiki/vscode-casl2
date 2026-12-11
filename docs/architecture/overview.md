@@ -19,7 +19,8 @@
   - 文脈依存入力補完（命令・汎用レジスタ・ラベル）、シグネチャヘルプ（`Tab`/空白/`,` 連動）、ホバー情報表示、定義へ移動、全参照検索、ハイライト、名前変更、シンボル一覧、折りたたみ範囲
   - Phase 2A: 純粋 TypeScript 製 2 パスアセンブラ・COMET2 仮想マシン・対話型シミュレータ（`comet>`）およびアセンブル詳細リスト表示
   - Phase 2B: VS Code DAP（Debug Adapter Protocol）統合（ブレークポイント、ステップ実行、コールスタック、変数／メモリビューア、Debug Console REPL）
-  - Phase 2C: Web 版 VS Code（`vscode.dev` / 仮想ワークスペース・Restricted Mode）対応ブラウザバンドル（`dist/web/extension.js`）およびタブインデントファイル開時のタブ幅 8 自動適用
+  - Phase 2C: Web 版 VS Code（`vscode.dev` / 仮想ワークスペース・Restricted Mode）対応ブラウザバンドル（`dist/web/extension.js`）、`extensionKind: ["ui", "workspace"]` による WSL/Remote 環境でのローカル UI ホスト実行、およびタブインデントファイル開時のタブ幅 8 自動適用
+  - ROBDD＋Known-Bits による記号的不定値追跡（`src/comet2/symbolic.ts`、`uninitializedFill: "undefined"` 既定）および補完確定＋自動列揃え（`casl2.acceptSuggestionAndAlign`）
   - `node-casl2-comet2/node-casl2`（MIT）の設計思想のうち試験仕様に適合する開発者体験・テスト分離パターンの取り込み
 - **対象外（Non-Goals）**:
   - 試験仕様から外れる独自方言（`GR8` や実効アドレスの負値許容等）

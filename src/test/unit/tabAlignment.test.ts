@@ -1,6 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeShiftTabAlign, computeTabAlign } from '../../casl2/tabAlignment';
+import {
+  computeShiftTabAlign,
+  computeTabAlign,
+  shouldAlignAfterSuggestionAccept,
+} from '../../casl2/tabAlignment';
 
 describe('tabAlignment (Tab / Shift+Tab 列位置揃え)', () => {
   it('[正常系-02] ラベルなし行で Tab 押下時に命令コード列 (8列目) へ揃うこと', () => {
@@ -89,5 +93,23 @@ describe('tabAlignment (Tab / Shift+Tab 列位置揃え)', () => {
     const col0 = computeShiftTabAlign('MAIN    START', 0);
     assert.equal(col0.changed, false);
     assert.equal(col0.newCursorCharacter, 0);
+  });
+
+  it('shouldAlignAfterSuggestionAccept がオペランドあり命令末尾とラベル末尾のみで true を返すこと', () => {
+    assert.equal(shouldAlignAfterSuggestionAccept('        LD', 10), true);
+    assert.equal(shouldAlignAfterSuggestionAccept('MAIN    ADDA', 12), true);
+    assert.equal(shouldAlignAfterSuggestionAccept('MAIN    START', 13), true);
+    assert.equal(shouldAlignAfterSuggestionAccept('MAIN', 4), true);
+
+    assert.equal(shouldAlignAfterSuggestionAccept('        RET', 11), false);
+    assert.equal(shouldAlignAfterSuggestionAccept('        NOP', 11), false);
+    assert.equal(shouldAlignAfterSuggestionAccept('        END', 11), false);
+    assert.equal(shouldAlignAfterSuggestionAccept('        RPUSH', 13), false);
+    assert.equal(shouldAlignAfterSuggestionAccept('        RPOP', 12), false);
+
+    assert.equal(shouldAlignAfterSuggestionAccept('        LD      GR1', 19), false);
+    assert.equal(shouldAlignAfterSuggestionAccept('        LD      GR1,VAL', 23), false);
+    assert.equal(shouldAlignAfterSuggestionAccept('        LD      GR1,GR2', 10), false);
+    assert.equal(shouldAlignAfterSuggestionAccept(';       LD', 10), false);
   });
 });

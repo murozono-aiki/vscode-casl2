@@ -20,7 +20,8 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
    - VS Code ステータスバー右下の「インデントの選択」（スペース／タブ、タブサイズ）に応じて、タブ文字（`\t`）またはスペースで列位置を揃えて展開します
 4. **Tab / Shift+Tab による列位置揃え**
    - ラベル部・命令コード部・オペランド部・注釈部の列開始位置へ `Tab` / `Shift+Tab` で移動・整列
-   - スニペット展開中・補完候補表示中・複数行選択時は VS Code 標準の動作を優先
+   - 補完候補表示中に `Tab` を押した場合は、オペランドを持つ命令コードやラベルの確定直後に自動で次の列位置へ移動してシグネチャヘルプを表示（`casl2.tabAlignment.acceptSuggestionAndAlign`、既定 `true`）
+   - スニペット展開中・複数行選択時は VS Code 標準の動作を優先
 5. **ドキュメント／選択範囲の整形（フォーマット）**
    - スペースとタブが混在した行を設定ルールに従って整列
    - 文字列リテラル（`'...'`、`''` エスケープを含む）や注釈（`;` 以降）の内容は改変せずに保護
@@ -37,10 +38,11 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
    - 定義へ移動（Go to Definition）、すべての参照の検索（Find All References）、ドキュメント内の強調表示（Document Highlight: ラベル／レジスタの read/write 識別）、シンボル一覧・アウトライン（`START`〜`END` 階層）、安全な名前変更（Rename: 仕様・重複チェック付き）、および `START`〜`END` / 連続コメントの折りたたみに対応しています
 9. **CASL2 アセンブラ・COMET2 仮想マシン実行・対話型シミュレータ (`comet>`)**
    - IPA 仕様に準拠した 2 パスアセンブラと COMET2 VM を内蔵し、VS Code 統合ターミナル上で `IN` / `OUT` 入出力を含む実行・対話型シミュレータ（`r`, `s`, `b`, `i`, `d`, `p`, `du [ADDR [N]]`, `st [N]`, `j`, `m`, `di`, `h`, `q`）、`FR ... <OSZ>` ビット位置表示、およびアセンブル詳細リスト表示に対応しています
+   - 既定の未初期化メモリ／レジスタ扱い（`"undefined"`）では ROBDD＋Known-Bits 記号実行により未定値を `#----` / `---`（確定ニブルは `#0---` 等）で表示しつつ、`XOR GR1,GR1` や `AND #FF00`＋`AND #00FF`、同アドレス読込後の `XOR` 等で確実に値が確定する挙動を保証します（不定フラグ分岐時は続行/停止を選択可能）
 10. **VS Code DAP デバッガ統合（COMET2 Debugger）**
    - エディタ左端のブレークポイント設定（非命令・コメント行から次命令行への自動スナップ対応）、F5 / `CASL2: COMET2 でデバッグ` による起動、ステップ実行（ステップイン・ステップオーバー・ステップアウト・続行・停止）、`CALL`/`RET` コールスタック表示、`GR0`〜`GR7`・`PR`・`SP`・`FR <OSZ>`・ラベル・スタックのインスペクトおよび値の書き換え、ホバー評価・Debug Console（`du` / `st` / `p` 等）・メモリビューア（読み書き）、`IN` 入力プロンプト・`OUT` 出力に対応しています
-11. **Web 版 VS Code（`vscode.dev` / 仮想ワークスペース・Restricted Mode）対応**
-   - ブラウザ／WebWorker 環境向けバンドル（`dist/web/extension.js`）を提供し、デスクトップ版だけでなく `vscode.dev` 上の仮想ファイルシステム（`vscode-vfs://` 等）や制限付きワークスペースでも編集・診断・COMET2 実行・DAP デバッグをそのまま利用できます
+11. **Web 版 VS Code（`vscode.dev`）・WSL / リモート環境対応**
+   - ブラウザ／WebWorker 環境向けバンドル（`dist/web/extension.js`）と `extensionKind: ["ui", "workspace"]` を提供し、`vscode.dev` 上の仮想ファイルシステム（`vscode-vfs://` 等）や制限付きワークスペースだけでなく、WSL（`WSL: Ubuntu` 等）や Remote 環境でも追加インストール不要でそのまま編集・診断・COMET2 実行・DAP デバッグを利用できます
 
 ---
 
@@ -86,10 +88,11 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
 | `casl2.alignment.minSeparatorSpaces` | `integer` | `1` | 列位置超過時の最小区切り空白数 |
 | `casl2.alignment.preserveCommentOnlyLines` | `boolean` | `true` | `;` で始まる注釈のみ行の先頭インデント保持有無 |
 | `casl2.tabAlignment.enabled` | `boolean` | `true` | Tab / Shift+Tab 列揃え支援の有効／無効 |
+| `casl2.tabAlignment.acceptSuggestionAndAlign` | `boolean` | `true` | 補完候補表示中の Tab 確定後にオペランドあり命令／ラベル末尾で自動列揃えを行うかどうか |
 | `casl2.diagnostics.enabled` | `boolean` | `true` | IPA FE CASL2 仕様に基づくリアルタイム構文診断（波線表示）の有効／無効 |
 | `casl2.hover.enabled` | `boolean` | `true` | 命令コード・レジスタ・ラベルへのホバー情報表示の有効／無効 |
 | `casl2.assembler.labelScope` | `"global" \| "local"` | `"global"` | ラベル名前空間（`"global"`: ファイル全体共通 / `"local"`: `START`〜`END` 単位） |
-| `casl2.comet2.uninitializedFill` | `"zero" \| "ones" \| "random" \| "randomNonZero"` | `"zero"` | 未指定レジスタ・フラグ・`DS` 領域・未使用メモリの初期値（`0` / `FFFF` / 疑似乱数 / 非ゼロ疑似乱数＋`OF=1` 固定） |
+| `casl2.comet2.uninitializedFill` | `"undefined" \| "zero" \| "ones" \| "random" \| "randomNonZero"` | `"undefined"` | 未指定レジスタ・フラグ・`DS` 領域・未使用メモリの初期値・追跡方式（記号的不定 `#----` / `0` / `FFFF` / 疑似乱数 / 非ゼロ疑似乱数＋`OF=1` 固定） |
 | `casl2.comet2.maxSteps` | `integer` | `100000` | 連続実行時の無限ループ防止用最大ステップ数 |
 | `casl2.comet2.dumpLines` | `integer` | `5` | `du` / `st` コマンドで語数省略時に表示する既定の行数（1行8語、5行 = 40語） |
 

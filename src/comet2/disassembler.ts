@@ -1,8 +1,10 @@
 import { OPCODE_INFO_MAP, formatHex4 } from './opcodes';
+import { SymWord, concreteWord, formatSymWordHex } from './symbolic';
 
 export interface DisassembledInstruction {
   readonly address: number;
   readonly words: readonly number[];
+  readonly wordHexTexts?: readonly string[];
   readonly text: string;
   readonly length: number;
 }
@@ -12,10 +14,22 @@ export interface DisassembledInstruction {
  */
 export function disassembleInstruction(
   memory: Uint16Array,
-  address: number
+  address: number,
+  peekWord?: (address: number) => SymWord
 ): DisassembledInstruction {
   const addr = address & 0xffff;
-  const word1 = memory[addr];
+  const w1 = peekWord ? peekWord(addr) : concreteWord(memory[addr]);
+  if (w1.concrete === null) {
+    const hex = formatSymWordHex(w1);
+    return {
+      address: addr,
+      words: [0],
+      wordHexTexts: [hex],
+      text: `DC      #${hex}`,
+      length: 1,
+    };
+  }
+  const word1 = w1.concrete;
   const opByte = (word1 >> 8) & 0xff;
   const rOrR1 = (word1 >> 4) & 0x0f;
   const xOrR2 = word1 & 0x0f;
@@ -81,7 +95,10 @@ export function disassembleInstruction(
     };
   }
 
-  const word2 = memory[(addr + 1) & 0xffff];
+  const nextAddr = (addr + 1) & 0xffff;
+  const w2 = peekWord ? peekWord(nextAddr) : concreteWord(memory[nextAddr]);
+  const word2 = w2.concrete ?? 0;
+  const word2Hex = formatSymWordHex(w2);
 
   if (meta.form === 'r_adr_x') {
     if (rOrR1 > 7 || xOrR2 > 7) {
@@ -96,7 +113,8 @@ export function disassembleInstruction(
     return {
       address: addr,
       words: [word1, word2],
-      text: `${meta.mnemonic.padEnd(8, ' ')}GR${rOrR1}, #${formatHex4(word2)}${indexSuffix}`,
+      wordHexTexts: [formatHex4(word1), word2Hex],
+      text: `${meta.mnemonic.padEnd(8, ' ')}GR${rOrR1}, #${word2Hex}${indexSuffix}`,
       length: 2,
     };
   }
@@ -114,7 +132,8 @@ export function disassembleInstruction(
   return {
     address: addr,
     words: [word1, word2],
-    text: `${meta.mnemonic.padEnd(8, ' ')}#${formatHex4(word2)}${indexSuffix}`,
+    wordHexTexts: [formatHex4(word1), word2Hex],
+    text: `${meta.mnemonic.padEnd(8, ' ')}#${word2Hex}${indexSuffix}`,
     length: 2,
   };
 }
@@ -125,15 +144,18 @@ export function disassembleInstruction(
 export function disassembleRange(
   memory: Uint16Array,
   startAddress: number,
-  wordCount = 32
+  wordCount = 32,
+  peekWord?: (address: number) => SymWord
 ): string[] {
   const lines: string[] = [];
   let addr = startAddress & 0xffff;
   let consumed = 0;
 
   while (consumed < wordCount) {
-    const inst = disassembleInstruction(memory, addr);
-    const wordHex = inst.words.map((w) => formatHex4(w)).join(' ').padEnd(9, ' ');
+    const inst = disassembleInstruction(memory, addr, peekWord);
+    const wordHex = (inst.wordHexTexts ?? inst.words.map((w) => formatHex4(w)))
+      .join(' ')
+      .padEnd(9, ' ');
     lines.push(`${formatHex4(addr)}: ${wordHex}  ${inst.text}`);
     addr = (addr + inst.length) & 0xffff;
     consumed += inst.length;

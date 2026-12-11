@@ -2,6 +2,13 @@
 
 この拡張機能のリリース履歴です。詳細な設計決定記録（ADR）や開発ドキュメントは [GitHub リポジトリ](https://github.com/murozono-aiki/vscode-casl2) の `docs/records/CHANGELOG.md` を参照してください。
 
+## [1.2.0] - 2026-12-11
+
+### Added
+- 入力補完候補表示中の `Tab` キー連携コマンド `casl2.acceptSuggestionAndAlign`（設定 `casl2.tabAlignment.acceptSuggestionAndAlign`、既定 `true`）を追加し、オペランドを持つ命令やラベルの補完確定直後に自動で次の列位置揃えを実行するよう改善
+- 純粋 TypeScript 製 ROBDD＋Known-Bits 記号実行エンジン（`src/comet2/symbolic.ts`）を導入し、`casl2.comet2.uninitializedFill` に新モード `"undefined"` を追加して既定値に設定。未指定レジスタ・フラグ・`DS` 領域・未使用メモリを `#----` / `---` で不定表示しつつ、`XOR GR1,GR1`、`AND #FF00` → `AND #00FF`、同アドレス `LD` 後の `XOR` などの厳密な値確定やニブル粒度部分確定表示（例: `#0---`）、不定フラグ分岐時のユーザー選択プロンプト、不定メモリアクセス時の警告付き続行、不定アドレス分岐・不定命令フェッチ時の停止に対応
+- `package.json` に `"extensionKind": ["ui", "workspace"]` を設定するとともに、DAP デバッガのリモート URI / POSIX パス照合を強化し、WSL（例: `WSL: Ubuntu-26.04`）から開いた際もリモート側へ再インストールせずローカル UI 拡張機能ホストで即座に有効化・デバッグできるよう対応
+
 ## [1.1.1] - 2026-12-11
 
 ### Changed

@@ -1,5 +1,5 @@
 import { buildPadding, getVisualWidth, normalizeAlignmentConfig } from './formatter';
-import { isZeroOperandInstruction } from './instructions';
+import { getInstructionSpec, isZeroOperandInstruction } from './instructions';
 import { parseCasl2Line } from './lineParser';
 import { AlignmentConfig, TabAlignEdit, TokenSpan } from './types';
 
@@ -434,4 +434,38 @@ export function computeShiftTabAlign(
   }
 
   return { newLineText: lineText, newCursorCharacter: cursor, changed: false };
+}
+
+/**
+ * 入力補完候補の確定直後に、続けて次の列位置揃え（Tab）を実行すべきかを判定する。
+ * オペランドを持つ命令コード末尾、またはラベルのみ行のラベル末尾で確定された場合に true を返す。
+ */
+export function shouldAlignAfterSuggestionAccept(
+  lineText: string,
+  cursorChar: number
+): boolean {
+  const { tokens } = parseCasl2Line(lineText, 0);
+  if (
+    tokens.isBlank ||
+    tokens.isCommentOnly ||
+    tokens.hasUnclosedString ||
+    tokens.isAmbiguous
+  ) {
+    return false;
+  }
+
+  if (tokens.operandsSpan || tokens.commentSpan) {
+    return false;
+  }
+
+  if (tokens.opcodeSpan && cursorChar === tokens.opcodeSpan.end) {
+    const spec = getInstructionSpec(tokens.opcode);
+    return Boolean(spec && spec.operandMode !== 'none');
+  }
+
+  if (tokens.labelSpan && !tokens.opcodeSpan && cursorChar === tokens.labelSpan.end) {
+    return true;
+  }
+
+  return false;
 }

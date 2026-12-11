@@ -5,6 +5,34 @@
 
 ---
 
+## [1.2.0] - 2026-12-11 (Tab 補完確定＋列揃え・記号的不定値追跡・WSL UI ホスト対応)
+
+### 追加・変更内容
+- 補完候補表示中の `Tab` キー操作向けに `shouldAlignAfterSuggestionAccept`（`src/casl2/tabAlignment.ts`）、コマンド `casl2.acceptSuggestionAndAlign`（`src/extension.ts`）、および設定 `casl2.tabAlignment.acceptSuggestionAndAlign`（既定 `true`、`package.json`）を追加
+- ROBDD＋Known-Bits 記号実行エンジン `src/comet2/symbolic.ts` を追加し、`casl2.comet2.uninitializedFill` に `"undefined"` モードを追加して既定値へ変更（`src/casl2/types.ts`, `src/comet2/types.ts`, `src/comet2/disassembler.ts`, `src/comet2/vm.ts`, `src/comet2/repl.ts`, `src/comet2Terminal.ts`, `src/comet2/debugSession.ts`, `src/debugAdapter.ts`, `src/config.ts`, `package.json`）
+- `package.json` に `"extensionKind": ["ui", "workspace"]` を追加し、`normalizePathKey` / `readSourceFile` / `resolveDebugConfiguration`（`src/comet2/debugSession.ts`, `src/debugAdapter.ts`）で WSL リモート URI（`vscode-remote://...`）と POSIX パス（`/home/...`）の相互照合・解決に対応
+- バージョンを `1.2.0` へ更新（`package.json`, `package-lock.json`）および単体・Web サンドボックス・結合テストを拡充（`src/test/unit/symbolic.test.ts` 等）
+
+#### ADR-015: 入力補完候補表示中の `Tab` による候補確定＋自動列揃え（`casl2.acceptSuggestionAndAlign`）
+- **背景**: 従来 `casl2.tabAlign` の `when` 句に `!suggestWidgetVisible` を設けていたため、命令語入力中に補完候補が表示された状態で `Tab` を押下すると候補の単語確定のみが行われ、オペランド列への空白挿入とシグネチャヘルプ表示が連続して実行されない課題があった。
+- **決定**: `suggestWidgetVisible` が有効な状態での `Tab` 押下に専用コマンド `casl2.acceptSuggestionAndAlign` を割り当て、`acceptSelectedSuggestion` 実行後にカーソルが「オペランドを持つ命令コード末尾」または「ラベルのみ行のラベル末尾」にある場合のみ `casl2.tabAlign` を続けて実行する（0オペランド命令やオペランド内補完では誤移動しない）。設定 `casl2.tabAlignment.acceptSuggestionAndAlign`（既定 `true`）で無効化も可能とした。
+- **影響・利点**: `Enter` による単純確定と `Tab` による「確定＋列移動＋シグネチャ表示」の操作を両立でき、CASL2 コーディング時の打鍵効率が大幅に向上した。
+
+#### ADR-016: ROBDD＋Known-Bits による記号的不定値追跡（`uninitializedFill: "undefined"` の既定化）
+- **背景**: 未初期化レジスタ・`FR`・`DS` 領域・未使用メモリを `0` で埋める従来の既定動作では初期化忘れバグが隠蔽されやすく、また単なる「不定フラグ」やビット独立 3 値論理だけでは `AND #FF00` → `AND #00FF` や同一アドレスから 2 レジスタへ `LD` した後の `XOR` が `0` になる事実を保証できない。
+- **決定**:
+  1. 外部依存ゼロの純粋 TypeScript 製 ROBDD（簡約順序付き二分決定図、`DEFAULT_MAX_BDD_NODES = 32768`、上限超過時は 3 値論理 `BDD_UNKNOWN` へフォールバック）を実装し、`casl2.comet2.uninitializedFill` の新モード `"undefined"` を既定値とする。
+  2. 未初期化メモリは初回アクセス時に遅延割当を行い、4 ビットニブル単位で確定ビットが揃った桁は 16 進数で表示し、未確定桁のみ `-` とする（例: `#03FF` との `AND` 後は `#0---`）。
+  3. 制御フローとメモリアクセスの安全性ポリシーとして、不定フラグでの条件分岐（`JMI`/`JNZ`/`JZE`/`JPL`/`JOV`）は警告上でユーザーに「ジャンプする / ジャンプせず続行 / 停止」を選択させ、不定アドレスへの `LD`/`ST` 等は警告付きで続行、不定アドレスへの分岐（`JUMP`/`CALL`/`RET`/ジャンプ選択時）および不定命令フェッチは即座に実行を停止する。
+- **影響・利点**: 初期化忘れバグを `#----` で視覚的に気付きやすくしつつ、自己 `XOR`・マスク `AND`・同値比較等の論理的恒等式を数学的に保証できる教育・検証環境を実現した。
+
+#### ADR-017: `extensionKind: ["ui", "workspace"]` とリモート URI 照合による WSL 対応
+- **背景**: `package.json` に `"main"` があり `"extensionKind"` が未指定だったため、WSL 接続時に VS Code がリモート拡張ホスト専用と判定し「リモート拡張ホストで実行するように定義されているため無効」と警告していた。
+- **決定**: 本拡張機能は既に Node.js 固有 API や外部コマンド実行に依存せず `vscode.workspace.fs` ベースで完結しているため、`"extensionKind": ["ui", "workspace"]` を明示してローカル UI 拡張機能ホストでの動作を許可し、あわせて DAP デバッグ時のリモート URI（`vscode-remote://...`）と POSIX パス（`/home/...`）の正規化照合・解決を `debugSession.ts` / `debugAdapter.ts` に実装する。
+- **影響・利点**: Windows 側にインストールするだけで WSL / Remote-SSH / Dev Containers 環境でも追加インストール不要で即時利用・デバッグできるようになった。
+
+---
+
 ## [1.1.1] - 2026-12-11 (表示視認性改善・既定ダンプ行数見直し)
 
 ### 追加・変更内容

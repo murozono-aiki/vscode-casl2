@@ -255,4 +255,86 @@ describe('Phase 2B: Casl2DebugSession (DAP)', () => {
       .map((e) => String(e.body?.output).trim());
     assert.deepEqual(stdoutEvents, ['CASL2']);
   });
+
+  it('既定 undefined モードの不定レジスタ表示・不定分岐コールバック・WSL リモート URI パス照合が動作すること', async () => {
+    const src = [
+      'MAIN    START',
+      '        LD      GR1,BUF',
+      '        JZE     TAKEN',
+      '        LAD     GR2,10',
+      '        JUMP    DONE',
+      'TAKEN   LAD     GR2,20',
+      'DONE    RET',
+      'BUF     DS      1',
+      '        END',
+    ].join('\n');
+
+    let branchCalled = 0;
+    const messages: DapProtocolMessage[] = [];
+    let seq = 1;
+    const session = new Casl2DebugSession({
+      readSourceFile: async () => src,
+      requestInput: async () => null,
+      resolveUndefinedBranch: async () => {
+        branchCalled += 1;
+        return 'jump';
+      },
+      sendMessage: (m) => messages.push(m),
+    });
+
+    const send = async (command: string, args?: Record<string, unknown>): Promise<DapResponse> => {
+      const mySeq = seq++;
+      const start = messages.length;
+      await session.handleRequest({ seq: mySeq, type: 'request', command, arguments: args });
+      return messages
+        .slice(start)
+        .find((m): m is DapResponse => m.type === 'response' && m.request_seq === mySeq)!;
+    };
+
+    await send('initialize', { linesStartAt1: true });
+    await send('launch', {
+      program: 'vscode-remote://wsl+Ubuntu-26.04/home/user/sample.cas',
+      stopOnEntry: true,
+    });
+
+    // WSL の POSIX パスでブレークポイント設定しても URI と一致して verified になること
+    const bpResp = await send('setBreakpoints', {
+      source: { path: '/home/user/sample.cas' },
+      breakpoints: [{ line: 6 }],
+    });
+    const bps = bpResp.body?.breakpoints as Array<{ verified: boolean; line: number }>;
+    assert.equal(bps[0].verified, true);
+    assert.equal(bps[0].line, 6);
+
+    await send('configurationDone');
+
+    // 初期状態は不定表示 (#---- (不定), --- <OSZ>, OF='-')
+    const vars = (await send('variables', { variablesReference: 1 })).body?.variables as Array<{
+      name: string;
+      value: string;
+    }>;
+    assert.equal(vars.find((v) => v.name === 'GR1')?.value, '#---- (不定)');
+    assert.equal(vars.find((v) => v.name === 'FR')?.value, '--- <OSZ>');
+    assert.equal(vars.find((v) => v.name === 'OF')?.value, '-');
+
+    const evalRes = await send('evaluate', { expression: 'GR1', context: 'hover' });
+    assert.equal(evalRes.body?.result, '#---- (不定)');
+
+    const mark = messages.length;
+    await send('continue', { threadId: 1 });
+    for (let i = 0; i < 200; i += 1) {
+      if (
+        messages
+          .slice(mark)
+          .some((m) => m.type === 'event' && (m as DapEvent).event === 'stopped')
+      ) {
+        break;
+      }
+      await new Promise<void>((r) => setTimeout(r, 5));
+    }
+
+    assert.equal(branchCalled, 1);
+    const stackResp = await send('stackTrace', { threadId: 1 });
+    assert.equal((stackResp.body?.stackFrames as Array<{ line: number }>)[0].line, 6);
+  });
 });

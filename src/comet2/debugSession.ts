@@ -3,8 +3,27 @@ import { assembleCasl2 } from './assembler';
 import { disassembleInstruction } from './disassembler';
 import { COMET2_OPCODES, formatHex4 } from './opcodes';
 import { Comet2Repl } from './repl';
-import { AssembledProgram, Comet2IO } from './types';
-import { Comet2VM, DEFAULT_MAX_STEPS, OS_HALT_ADDRESS } from './vm';
+import {
+  BDD_FALSE,
+  BDD_TRUE,
+  SymWord,
+  concreteWord,
+  formatSymFlagBit,
+  formatSymWordHex,
+  toSigned16,
+} from './symbolic';
+import {
+  AssembledProgram,
+  Comet2IO,
+  UndefinedBranchChoice,
+  UndefinedBranchContext,
+} from './types';
+import {
+  Comet2VM,
+  DEFAULT_MAX_STEPS,
+  DEFAULT_UNINITIALIZED_FILL,
+  OS_HALT_ADDRESS,
+} from './vm';
 
 export interface DapBaseMessage {
   readonly seq: number;
@@ -46,6 +65,9 @@ export interface Casl2DebugHost {
   readonly readSourceFile: (programPath: string) => Promise<string>;
   readonly requestInput: (prompt: string) => Promise<string | null>;
   readonly sendMessage: (message: DapProtocolMessage) => void;
+  readonly resolveUndefinedBranch?: (
+    ctx: UndefinedBranchContext
+  ) => Promise<UndefinedBranchChoice>;
 }
 
 interface CallFrameRecord {
@@ -64,13 +86,19 @@ const SCOPE_REGISTERS = 1;
 const SCOPE_LABELS = 2;
 const SCOPE_STACK = 3;
 
-function toSigned16(u16: number): number {
-  const masked = u16 & 0xffff;
-  return (masked & 0x8000) !== 0 ? masked - 0x10000 : masked;
-}
-
-function normalizePathKey(filePath: string): string {
-  const unified = filePath.replace(/\\/g, '/');
+export function normalizePathKey(filePath: string): string {
+  let candidate = filePath.trim();
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(candidate)) {
+    const afterScheme = candidate.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '');
+    const slashIdx = afterScheme.indexOf('/');
+    candidate = slashIdx >= 0 ? afterScheme.slice(slashIdx) : afterScheme;
+  }
+  try {
+    candidate = decodeURIComponent(candidate);
+  } catch {
+    // デコード不能な場合は元の文字列を維持する
+  }
+  const unified = candidate.replace(/\\/g, '/').replace(/^\/+([A-Za-z]:\/)/, '$1');
   return /^[A-Za-z]:\//.test(unified) ? unified.toLowerCase() : unified;
 }
 
@@ -232,6 +260,18 @@ export class Casl2DebugSession {
       },
       writeLine: (text: string) => {
         this.sendOutput('stdout', text);
+      },
+      writeWarning: (text: string) => {
+        this.sendOutput('stderr', text);
+      },
+      resolveUndefinedBranch: (ctx) => {
+        if (this.terminated || this.pauseRequested) {
+          return Promise.resolve('stop');
+        }
+        if (this.host.resolveUndefinedBranch) {
+          return this.host.resolveUndefinedBranch(ctx);
+        }
+        return Promise.resolve('stop');
       },
     };
   }
@@ -404,11 +444,13 @@ export class Casl2DebugSession {
 
     const labelScope: LabelScope = args.labelScope === 'local' ? 'local' : 'global';
     const uninitializedFill: UninitializedFill =
+      args.uninitializedFill === 'undefined' ||
+      args.uninitializedFill === 'zero' ||
       args.uninitializedFill === 'ones' ||
       args.uninitializedFill === 'random' ||
       args.uninitializedFill === 'randomNonZero'
         ? args.uninitializedFill
-        : 'zero';
+        : DEFAULT_UNINITIALIZED_FILL;
     const maxSteps =
       typeof args.maxSteps === 'number' && Number.isInteger(args.maxSteps) && args.maxSteps >= 1
         ? args.maxSteps
@@ -601,6 +643,13 @@ export class Casl2DebugSession {
     return `#${formatHex4(u16)} (${toSigned16(u16)})`;
   }
 
+  private formatSymRegisterValue(word: SymWord): string {
+    if (word.concrete !== null) {
+      return `#${formatHex4(word.concrete)} (${toSigned16(word.concrete)})`;
+    }
+    return `#${formatSymWordHex(word)} (不定)`;
+  }
+
   private handleVariables(request: DapRequest, args: Record<string, unknown>): void {
     if (!this.vm || !this.program) {
       this.sendResponse(request, true, { variables: [] });
@@ -614,12 +663,14 @@ export class Casl2DebugSession {
       for (let i = 0; i < 8; i += 1) {
         variables.push({
           name: `GR${i}`,
-          value: this.formatRegisterValue(this.vm.gr[i]),
+          value: this.formatSymRegisterValue(this.vm.getGrWord(i)),
           type: 'WORD',
           variablesReference: 0,
         });
       }
-      const dis = disassembleInstruction(this.vm.memory, this.vm.pr);
+      const dis = disassembleInstruction(this.vm.memory, this.vm.pr, (a) =>
+        this.vm!.peekMemoryWord(a)
+      );
       variables.push({
         name: 'PR',
         value: `#${formatHex4(this.vm.pr)} [${dis.text}]`,
@@ -634,7 +685,8 @@ export class Casl2DebugSession {
         memoryReference: `0x${formatHex4(this.vm.sp)}`,
         variablesReference: 0,
       });
-      const frBits = `${this.vm.fr.of}${this.vm.fr.sf}${this.vm.fr.zf}`;
+      const symFr = this.vm.getSymFlags();
+      const frBits = `${formatSymFlagBit(symFr.of)}${formatSymFlagBit(symFr.sf)}${formatSymFlagBit(symFr.zf)}`;
       variables.push({
         name: 'FR',
         value: `${frBits} <OSZ>`,
@@ -643,28 +695,28 @@ export class Casl2DebugSession {
       });
       variables.push({
         name: 'OF',
-        value: String(this.vm.fr.of),
+        value: formatSymFlagBit(symFr.of),
         type: 'BIT',
         variablesReference: 0,
       });
       variables.push({
         name: 'SF',
-        value: String(this.vm.fr.sf),
+        value: formatSymFlagBit(symFr.sf),
         type: 'BIT',
         variablesReference: 0,
       });
       variables.push({
         name: 'ZF',
-        value: String(this.vm.fr.zf),
+        value: formatSymFlagBit(symFr.zf),
         type: 'BIT',
         variablesReference: 0,
       });
     } else if (ref === SCOPE_LABELS) {
       for (const sym of this.program.symbols) {
-        const val = this.vm.memory[sym.address];
+        const val = this.vm.peekMemoryWord(sym.address);
         variables.push({
           name: sym.name,
-          value: `#${formatHex4(val)} (${toSigned16(val)}) @#${formatHex4(sym.address)}`,
+          value: `${this.formatSymRegisterValue(val)} @#${formatHex4(sym.address)}`,
           type: 'WORD',
           memoryReference: `0x${formatHex4(sym.address)}`,
           variablesReference: 0,
@@ -673,10 +725,10 @@ export class Casl2DebugSession {
     } else if (ref === SCOPE_STACK) {
       for (let offset = 0; offset < 16; offset += 1) {
         const addr = (this.vm.sp + offset) & 0xffff;
-        const val = this.vm.memory[addr];
+        const val = this.vm.peekMemoryWord(addr);
         variables.push({
           name: `SP+${offset} (#${formatHex4(addr)})`,
-          value: this.formatRegisterValue(val),
+          value: this.formatSymRegisterValue(val),
           type: 'WORD',
           memoryReference: `0x${formatHex4(addr)}`,
           variablesReference: 0,
@@ -712,15 +764,17 @@ export class Casl2DebugSession {
       const upper = name.toUpperCase();
       if (/^GR[0-7]$/.test(upper)) {
         const idx = Number.parseInt(upper.slice(2), 10);
-        this.vm.gr[idx] = parsed;
+        this.vm.setGrWord(idx, concreteWord(parsed));
         this.sendResponse(request, true, {
-          value: this.formatRegisterValue(this.vm.gr[idx]),
+          value: this.formatSymRegisterValue(this.vm.getGrWord(idx)),
         });
         return;
       }
       if (upper === 'PR') {
         this.vm.setPR(parsed);
-        const dis = disassembleInstruction(this.vm.memory, this.vm.pr);
+        const dis = disassembleInstruction(this.vm.memory, this.vm.pr, (a) =>
+          this.vm!.peekMemoryWord(a)
+        );
         this.sendResponse(request, true, {
           value: `#${formatHex4(this.vm.pr)} [${dis.text}]`,
         });
@@ -734,13 +788,14 @@ export class Casl2DebugSession {
         return;
       }
       if (upper === 'OF' || upper === 'SF' || upper === 'ZF') {
-        const bit: 0 | 1 = parsed !== 0 ? 1 : 0;
+        const bit = parsed !== 0 ? BDD_TRUE : BDD_FALSE;
+        const cur = this.vm.getSymFlags();
         if (upper === 'OF') {
-          this.vm.fr = { ...this.vm.fr, of: bit };
+          this.vm.setSymFlags({ ...cur, of: bit });
         } else if (upper === 'SF') {
-          this.vm.fr = { ...this.vm.fr, sf: bit };
+          this.vm.setSymFlags({ ...cur, sf: bit });
         } else {
-          this.vm.fr = { ...this.vm.fr, zf: bit };
+          this.vm.setSymFlags({ ...cur, zf: bit });
         }
         this.sendResponse(request, true, { value: String(bit) });
         return;
@@ -756,9 +811,9 @@ export class Casl2DebugSession {
         return;
       }
       this.vm.writeMemory(sym.address, parsed);
-      const written = this.vm.memory[sym.address];
+      const written = this.vm.peekMemoryWord(sym.address);
       this.sendResponse(request, true, {
-        value: `#${formatHex4(written)} (${toSigned16(written)}) @#${formatHex4(sym.address)}`,
+        value: `${this.formatSymRegisterValue(written)} @#${formatHex4(sym.address)}`,
       });
       return;
     }
@@ -783,13 +838,15 @@ export class Casl2DebugSession {
     if (/^GR[0-7]$/.test(upper)) {
       const idx = Number.parseInt(upper.slice(2), 10);
       this.sendResponse(request, true, {
-        result: this.formatRegisterValue(this.vm.gr[idx]),
+        result: this.formatSymRegisterValue(this.vm.getGrWord(idx)),
         variablesReference: 0,
       });
       return;
     }
     if (upper === 'PR') {
-      const dis = disassembleInstruction(this.vm.memory, this.vm.pr);
+      const dis = disassembleInstruction(this.vm.memory, this.vm.pr, (a) =>
+        this.vm!.peekMemoryWord(a)
+      );
       this.sendResponse(request, true, {
         result: `#${formatHex4(this.vm.pr)} [${dis.text}]`,
         variablesReference: 0,
@@ -804,8 +861,9 @@ export class Casl2DebugSession {
       return;
     }
     if (upper === 'FR') {
+      const symFr = this.vm.getSymFlags();
       this.sendResponse(request, true, {
-        result: `${this.vm.fr.of}${this.vm.fr.sf}${this.vm.fr.zf} <OSZ>`,
+        result: `${formatSymFlagBit(symFr.of)}${formatSymFlagBit(symFr.sf)}${formatSymFlagBit(symFr.zf)} <OSZ>`,
         variablesReference: 0,
       });
       return;
@@ -813,9 +871,9 @@ export class Casl2DebugSession {
 
     const sym = this.program.symbols.find((s) => s.name === upper);
     if (sym) {
-      const val = this.vm.memory[sym.address];
+      const val = this.vm.peekMemoryWord(sym.address);
       this.sendResponse(request, true, {
-        result: `#${formatHex4(val)} (${toSigned16(val)}) @#${formatHex4(sym.address)}`,
+        result: `${this.formatSymRegisterValue(val)} @#${formatHex4(sym.address)}`,
         memoryReference: `0x${formatHex4(sym.address)}`,
         variablesReference: 0,
       });
@@ -825,9 +883,9 @@ export class Casl2DebugSession {
     if (context === 'hover') {
       const addr = parseNumericInput(expr);
       if (addr !== null) {
-        const val = this.vm.memory[addr];
+        const val = this.vm.peekMemoryWord(addr);
         this.sendResponse(request, true, {
-          result: `[#${formatHex4(addr)}] = #${formatHex4(val)} (${toSigned16(val)})`,
+          result: `[#${formatHex4(addr)}] = ${this.formatSymRegisterValue(val)}`,
           variablesReference: 0,
         });
         return;
@@ -922,8 +980,8 @@ export class Casl2DebugSession {
     }
 
     const prevPr = this.vm.pr;
-    const firstWord = this.vm.memory[prevPr];
-    const opcode = (firstWord >> 8) & 0xff;
+    const firstWord = this.vm.peekMemoryWord(prevPr);
+    const opcode = firstWord.concrete !== null ? (firstWord.concrete >> 8) & 0xff : -1;
 
     await this.vm.step(io);
 
@@ -976,6 +1034,41 @@ export class Casl2DebugSession {
       return;
     }
 
+    if (
+      this.vm.status === 'undefinedInstruction' ||
+      this.vm.status === 'undefinedJump'
+    ) {
+      this.sendOutput(
+        'stderr',
+        this.vm.lastStopDetail || `不定値のため停止しました (PR=#${formatHex4(this.vm.pr)})。`
+      );
+      this.sendEvent('stopped', {
+        reason: 'exception',
+        description:
+          this.vm.status === 'undefinedInstruction' ? '不定命令語の実行' : '不定アドレスへの分岐',
+        text: this.vm.lastStopDetail || `PR=#${formatHex4(this.vm.pr)}`,
+        threadId: THREAD_ID,
+        allThreadsStopped: true,
+      });
+      return;
+    }
+
+    if (this.vm.status === 'undefinedBranchStopped') {
+      this.sendOutput(
+        'stderr',
+        this.vm.lastStopDetail ||
+          `不定フラグでの条件分岐により停止しました (PR=#${formatHex4(this.vm.pr)})。`
+      );
+      this.sendEvent('stopped', {
+        reason: 'pause',
+        description: '不定フラグでの条件分岐停止',
+        text: this.vm.lastStopDetail || `PR=#${formatHex4(this.vm.pr)}`,
+        threadId: THREAD_ID,
+        allThreadsStopped: true,
+      });
+      return;
+    }
+
     if (this.vm.status === 'maxSteps') {
       this.sendOutput(
         'stderr',
@@ -1012,6 +1105,7 @@ export class Casl2DebugSession {
     }
     this.isRunning = true;
     this.pauseRequested = false;
+    this.vm.resume();
     const io = this.createIo();
 
     try {
@@ -1047,6 +1141,7 @@ export class Casl2DebugSession {
     }
     this.isRunning = true;
     this.pauseRequested = false;
+    this.vm.resume();
     const io = this.createIo();
 
     try {
@@ -1097,6 +1192,7 @@ export class Casl2DebugSession {
 
     this.isRunning = true;
     this.pauseRequested = false;
+    this.vm.resume();
     const io = this.createIo();
 
     try {
@@ -1134,6 +1230,7 @@ export class Casl2DebugSession {
     }
     this.isRunning = true;
     this.pauseRequested = false;
+    this.vm.resume();
     const io = this.createIo();
 
     try {

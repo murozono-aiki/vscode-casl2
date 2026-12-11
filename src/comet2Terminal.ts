@@ -1,7 +1,13 @@
 import * as vscode from 'vscode';
 import { UninitializedFill } from './casl2/types';
 import { Comet2Repl } from './comet2/repl';
-import { AssembledProgram, Comet2IO } from './comet2/types';
+import { formatSymWordHex } from './comet2/symbolic';
+import {
+  AssembledProgram,
+  Comet2IO,
+  UndefinedBranchChoice,
+  UndefinedBranchContext,
+} from './comet2/types';
 import { Comet2VM } from './comet2/vm';
 
 export type Comet2TerminalMode = 'run' | 'interactive';
@@ -138,10 +144,38 @@ export class Comet2Pseudoterminal implements vscode.Pseudoterminal {
     }
   }
 
+  private async resolveUndefinedBranchFromTerminal(
+    ctx: UndefinedBranchContext
+  ): Promise<UndefinedBranchChoice> {
+    this.writeLine(
+      `分岐先: #${formatSymWordHex(ctx.targetAddress)} (j: ジャンプして続行 / n: ジャンプせず続行 / s: 停止)`
+    );
+    while (!this.closed && !this.abortRequested) {
+      const answer = await this.readLineFromTerminal('選択 [j/n/s]> ');
+      if (answer === null) {
+        return 'stop';
+      }
+      const norm = answer.trim().toLowerCase();
+      if (norm === 'j' || norm === 'jump') {
+        return 'jump';
+      }
+      if (norm === 'n' || norm === 'no' || norm === 'next' || norm === 'continue') {
+        return 'fallthrough';
+      }
+      if (norm === 's' || norm === 'stop' || norm === 'q' || norm === 'quit') {
+        return 'stop';
+      }
+      this.writeLine('j（ジャンプ）、n（ジャンプせず続行）、s（停止）のいずれかを入力してください。');
+    }
+    return 'stop';
+  }
+
   private createIo(): Comet2IO {
     return {
       readLine: () => this.readLineFromTerminal('IN> '),
       writeLine: (text: string) => this.writeLine(text),
+      writeWarning: (text: string) => this.writeLine(text),
+      resolveUndefinedBranch: (ctx) => this.resolveUndefinedBranchFromTerminal(ctx),
     };
   }
 
@@ -168,6 +202,12 @@ export class Comet2Pseudoterminal implements vscode.Pseudoterminal {
         );
       } else if (stopReason === 'illegalInstruction') {
         this.writeLine('不正な命令語のため停止しました。');
+      } else if (
+        stopReason === 'undefinedInstruction' ||
+        stopReason === 'undefinedJump' ||
+        stopReason === 'undefinedBranchStopped'
+      ) {
+        this.writeLine(vm.lastStopDetail || '不定値参照のため停止しました。');
       } else if (stopReason === 'interrupted') {
         this.writeLine('実行が中断されました。');
       }

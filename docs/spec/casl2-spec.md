@@ -55,12 +55,13 @@
 - **シグネチャヘルプ（Signature Help）**: `Tab`・空白・`,` に連動し、`r, adr[, x]` / `r1, r2` 形式の自動判別と現在入力中パラメータの強調表示を提供。
 - **ホバー・ナビゲーション・リファクタリング**: `labelScope` 連動ホバー、定義へ移動、全参照検索、ドキュメントハイライト（ラベル・レジスタ read/write 識別）、`START`〜`END` 階層アウトライン、安全な名前変更（ラベル規則・レジスタ予約語・重複検証付き）、クイックフィックス（Code Action）、折りたたみ範囲（`START`〜`END`・連続コメント）を提供。
 - **動的スニペット**: VS Code 標準の「インデントの選択」（`editor.insertSpaces` / `editor.tabSize`）および列開始位置に応じて `\t` または空白を動的に生成。
+- **Tab 補完確定＋自動列揃え（`casl2.acceptSuggestionAndAlign`）**: 補完候補表示中の `Tab` 押下時に、`casl2.tabAlignment.acceptSuggestionAndAlign`（既定 `true`）が有効であれば候補を確定した直後にオペランドあり命令／ラベル末尾で自動的に次の列位置へ揃え、シグネチャヘルプを表示。
 
 ### 1.6 Phase 2A アセンブラ・COMET2 仮想マシン・対話型コマンド仕様（`src/comet2/*`）
 - **命令語構成**: IPA 試験仕様参考資料「1. 命令語の構成」に基づき、1語長／2語長機械語（`NOP` `00` 〜 `SVC` `F0`）を生成。`JUMP` 等の未使用 `r/r1` や `x/r2` フィールドは `0` で埋める。
 - **リテラル・文字コード**: リテラルから生成される `DC` 語は `END` 直前にまとめて配置。文字定数および `IN`/`OUT`（`SVC 1`/`2`）は JIS X 0201（`0x20`〜`0x7E`, `0xA1`〜`0xDF`）を使用。
 - **ラベルスコープ（`casl2.assembler.labelScope`）**: 既定値 `"global"`（ファイル全体単一名前空間）に加え、プログラム単位の `"local"`（`START`〜`END` ごとに局所名前空間を分離し、`START` ラベルのみ大域参照可）を切替可能。
-- **未指定領域・レジスタ初期値（`casl2.comet2.uninitializedFill`）**: プログラム開始時の `GR0`〜`GR7`・`FR`・`DS` 領域・未使用メモリを `"zero"`（`#0000`, 既定）、`"ones"`（`#FFFF`）、`"random"`（疑似乱数 `#0000`〜`#FFFF`）、`"randomNonZero"`（コントロールされた乱数: `OF=1` 固定、`SF`/`ZF` ランダム、レジスタ・メモリは `#0000` を除いた `#0001`〜`#FFFF`）から選択可能。
+- **未指定領域・レジスタ初期値（`casl2.comet2.uninitializedFill`）**: プログラム開始時の `GR0`〜`GR7`・`FR`・`DS` 領域・未使用メモリの扱いを `"undefined"`（**既定**: ROBDD＋Known-Bits 記号的不定値追跡、`#----` / ニブル部分確定 `#0---` 表示、自己 `XOR`・マスク `AND`・同アドレス読込後 `XOR` 等を厳密保証、不定フラグ分岐はユーザー選択、不定メモリアクセスは警告付き続行、不定ジャンプ／不定命令フェッチは停止）、`"zero"`（`#0000`）、`"ones"`（`#FFFF`）、`"random"`（疑似乱数 `#0000`〜`#FFFF`）、`"randomNonZero"`（コントロールされた乱数: `OF=1` 固定、`SF`/`ZF` ランダム、レジスタ・メモリは `#0000` を除いた `#0001`〜`#FFFF`）から選択可能。
 - **対話型コマンド（`comet>`）**: `r`/`run`, `s`/`step [N]`, `b`/`break`, `i`/`info`, `d`/`delete`, `p`/`print`（`FR ... <OSZ>` 表示）, `du`/`dump [ADDR [N]]`（既定行数は `casl2.comet2.dumpLines` 既定 `5` × 8 語 = 40 語、語数指定時はアドレス指定必須）, `st`/`stack [N]`, `j`/`jump`, `m`/`memory`, `di`/`disasm`, `h`/`help`, `q`/`quit`。`s`/`step` および `r`/`run` の停止時レジスタ出力では、視認性のためレジスタ表示直前に空行を挿入する。
 - **16進数カラー装飾の抑止**: `[casl2]` の `configurationDefaults` で `editor.colorDecorators: false` および `editor.defaultColorDecorators: "never"` を指定し、`#0000` や `#FF00` 等の 16 進定数に対する VS Code のカラーピッカー／色チップ表示を抑止する。
 
@@ -72,7 +73,7 @@
 
 ### 1.8 Phase 2C Web 版 VS Code 対応・タブ幅 8 自動検出（`src/casl2/indentation.ts`, `tsconfig.web.json`）
 - **ブラウザ／WebWorker 完全互換**: 拡張機能本体は Node.js 組み込みモジュール（`node:path` 等）・`Buffer`・`process`・`setImmediate` を一切使わず、`vscode.workspace.fs`・`TextDecoder`・RFC 4648 準拠の純粋 Base64 変換・`setTimeout` で実装。`esbuild --platform=browser` により `dist/web/extension.js` へ単一バンドル化。
-- **マニフェスト互換宣言**: `package.json` に `"browser": "./dist/web/extension.js"` および `"capabilities": { "virtualWorkspaces": true, "untrustedWorkspaces": { "supported": true } }` を定義。
+- **マニフェスト互換宣言**: `package.json` に `"browser": "./dist/web/extension.js"`、`"extensionKind": ["ui", "workspace"]`、および `"capabilities": { "virtualWorkspaces": true, "untrustedWorkspaces": { "supported": true } }` を定義し、Web 版 VS Code・WSL・Remote 環境で追加インストールなしに有効化可能。DAP セッション側も `vscode-remote://...` URI と POSIX パスを相互照合する。
 - **タブインデントファイルのタブ幅自動調整**: `isTabIndentedCasl2Document` により行頭・コード区切りがタブ主体のファイルを開いた初回表示時のみ `insertSpaces: false` かつ `[casl2]` 既定タブ幅（`8`）を設定し、以降のユーザーによる手動切り替えは上書きしない。
 
 ---

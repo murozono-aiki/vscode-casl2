@@ -118,6 +118,17 @@ export class Comet2Repl {
           lines.push(`不正な命令語が検出されたため停止しました (PR=#${formatHex4(this.vm.pr)})。`);
           lines.push('');
           lines.push(...this.vm.formatRegisters());
+        } else if (
+          stopReason === 'undefinedInstruction' ||
+          stopReason === 'undefinedJump' ||
+          stopReason === 'undefinedBranchStopped'
+        ) {
+          lines.push(
+            this.vm.lastStopDetail ||
+              `不定値のため停止しました (PR=#${formatHex4(this.vm.pr)})。`
+          );
+          lines.push('');
+          lines.push(...this.vm.formatRegisters());
         } else if (stopReason === 'interrupted') {
           lines.push(`実行が中断されました (PR=#${formatHex4(this.vm.pr)})。`);
           lines.push('');
@@ -153,6 +164,17 @@ export class Comet2Repl {
           if (res === 'illegalInstruction') {
             lines.push(
               `不正な命令語が検出されたため停止しました (PR=#${formatHex4(this.vm.pr)})。`
+            );
+            break;
+          }
+          if (
+            res === 'undefinedInstruction' ||
+            res === 'undefinedJump' ||
+            res === 'undefinedBranchStopped'
+          ) {
+            lines.push(
+              this.vm.lastStopDetail ||
+                `不定値のため停止しました (PR=#${formatHex4(this.vm.pr)})。`
             );
             break;
           }
@@ -327,7 +349,12 @@ export class Comet2Repl {
             shouldQuit: false,
           };
         }
-        return { outputLines: disassembleRange(this.vm.memory, addr, 32), shouldQuit: false };
+        return {
+          outputLines: disassembleRange(this.vm.memory, addr, 32, (a) =>
+            this.vm.peekMemoryWord(a)
+          ),
+          shouldQuit: false,
+        };
       }
 
       case 'h':

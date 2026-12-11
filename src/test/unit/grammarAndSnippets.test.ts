@@ -185,6 +185,7 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
       publisher: string;
       icon: string;
       browser?: string;
+      extensionKind?: string[];
       capabilities?: {
         virtualWorkspaces?: boolean;
         untrustedWorkspaces?: { supported?: boolean };
@@ -207,6 +208,7 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
     assert.equal(pkg.publisher, 'riyoddoo');
     assert.equal(pkg.icon, 'images/icon.png');
     assert.equal(pkg.browser, './dist/web/extension.js');
+    assert.deepEqual(pkg.extensionKind, ['ui', 'workspace']);
     assert.equal(pkg.capabilities?.virtualWorkspaces, true);
     assert.equal(pkg.capabilities?.untrustedWorkspaces?.supported, true);
     assert.equal(pkg.galleryBanner.theme, 'dark');
@@ -220,12 +222,17 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
       'global'
     );
     assert.equal(
+      pkg.contributes.configuration.properties['casl2.tabAlignment.acceptSuggestionAndAlign']
+        .default,
+      true
+    );
+    assert.equal(
       pkg.contributes.configuration.properties['casl2.comet2.uninitializedFill'].default,
-      'zero'
+      'undefined'
     );
     assert.deepEqual(
       pkg.contributes.configuration.properties['casl2.comet2.uninitializedFill'].enum,
-      ['zero', 'ones', 'random', 'randomNonZero']
+      ['undefined', 'zero', 'ones', 'random', 'randomNonZero']
     );
     assert.equal(
       pkg.contributes.configuration.properties['casl2.comet2.maxSteps'].default,
@@ -243,6 +250,7 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
       pkg.contributes.configurationDefaults?.['[casl2]']?.['editor.defaultColorDecorators'],
       'never'
     );
+    assert.ok(pkg.contributes.commands.some((c) => c.command === 'casl2.acceptSuggestionAndAlign'));
     assert.ok(pkg.contributes.commands.some((c) => c.command === 'casl2.run'));
     assert.ok(pkg.contributes.commands.some((c) => c.command === 'casl2.runInteractive'));
     assert.ok(pkg.contributes.commands.some((c) => c.command === 'casl2.debug'));
@@ -268,5 +276,12 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
     assert.ok(tabKb.when.includes('!inSnippetMode'));
     assert.ok(tabKb.when.includes('!suggestWidgetVisible'));
     assert.ok(tabKb.when.includes('!editorTabMovesFocus'));
+
+    const acceptAlignKb = pkg.contributes.keybindings.find(
+      (k) => k.command === 'casl2.acceptSuggestionAndAlign'
+    );
+    assert.ok(acceptAlignKb);
+    assert.ok(acceptAlignKb.when.includes('suggestWidgetVisible'));
+    assert.ok(acceptAlignKb.when.includes('config.casl2.tabAlignment.acceptSuggestionAndAlign'));
   });
 });
