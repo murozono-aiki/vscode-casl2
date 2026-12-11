@@ -260,7 +260,20 @@ suite('CASL2 VS Code Extension Integration Tests', () => {
 
     const listingEditor = vscode.window.activeTextEditor;
     assert.ok(listingEditor);
+    assert.equal(listingEditor.document.languageId, 'casl2-listing');
+    assert.equal(listingEditor.document.uri.scheme, 'casl2-listing');
+    const listingCfg = vscode.workspace.getConfiguration('editor', listingEditor.document);
+    assert.equal(listingCfg.get('colorDecorators'), false);
+    assert.equal(listingCfg.get('defaultColorDecorators'), 'never');
+    assert.equal(listingCfg.get('wordWrap'), 'off');
+    const listingColors = (await vscode.commands.executeCommand(
+      'vscode.executeDocumentColorProvider',
+      listingEditor.document.uri
+    )) as unknown[];
+    assert.equal(Array.isArray(listingColors) ? listingColors.length : 0, 0);
+
     const listingText = listingEditor.document.getText();
+    assert.ok(listingText.includes('LINE ADDR WORDS      SOURCE'));
     assert.ok(listingText.includes('1210 000F'));
     assert.ok(listingText.includes('8100'));
     assert.ok(listingText.includes('DEFINED SYMBOLS'));
@@ -345,6 +358,21 @@ suite('CASL2 VS Code Extension Integration Tests', () => {
       const session = startedSession ?? vscode.debug.activeDebugSession;
       assert.ok(session, 'アクティブなデバッグセッションが取得できませんでした');
       assert.equal(session.type, 'casl2');
+
+      // デバッグ開始時にアセンブル詳細リストが自動で生成・表示されること
+      let autoListingDoc: vscode.TextDocument | undefined;
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        autoListingDoc = vscode.workspace.textDocuments.find(
+          (d) => d.uri.scheme === 'casl2-listing' && d.uri.path.includes('sample.casl2lst')
+        );
+        if (autoListingDoc && autoListingDoc.getText().includes('LINE ADDR WORDS      SOURCE')) {
+          break;
+        }
+        await new Promise<void>((resolve) => setTimeout(resolve, 50));
+      }
+      assert.ok(autoListingDoc, 'デバッグ開始時に casl2-listing ドキュメントが開かれませんでした');
+      assert.equal(autoListingDoc.languageId, 'casl2-listing');
+      assert.ok(autoListingDoc.getText().includes('LINE ADDR WORDS      SOURCE'));
 
       const stackResp = (await session.customRequest('stackTrace', {
         threadId: 1,

@@ -37,10 +37,10 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
    - 命令コード（36命令）・汎用レジスタ（`GR0`〜`GR7`）・定義済みラベルへのホバー表示（`casl2.hover.enabled`・`labelScope` 対応）
    - 定義へ移動（Go to Definition）、すべての参照の検索（Find All References）、ドキュメント内の強調表示（Document Highlight: ラベル／レジスタの read/write 識別）、シンボル一覧・アウトライン（`START`〜`END` 階層）、安全な名前変更（Rename: 仕様・重複チェック付き）、および `START`〜`END` / 連続コメントの折りたたみに対応しています
 9. **CASL2 アセンブラ・COMET2 仮想マシン実行・対話型シミュレータ (`comet>`)**
-   - IPA 仕様に準拠した 2 パスアセンブラと COMET2 VM を内蔵し、VS Code 統合ターミナル上で `IN` / `OUT` 入出力を含む実行・対話型シミュレータ（`r`, `s`, `b`, `i`, `d`, `p`, `du [ADDR [N]]`, `st [N]`, `j`, `m`, `di`, `h`, `q`）、`FR ... <OSZ>` ビット位置表示、およびアセンブル詳細リスト表示に対応しています
+   - IPA 仕様に準拠した 2 パスアセンブラと COMET2 VM を内蔵し、VS Code 統合ターミナル上で `IN` / `OUT` 入出力を含む実行・対話型シミュレータ（`r`, `s`, `b`, `i`, `d`, `p`, `du [ADDR [N]]`, `st [N]`, `j`, `m`, `di`, `h`, `q`）、`FR ... <OSZ>` ビット位置表示、および専用言語 `casl2-listing`（`.casl2lst`・タブ展開・長文コメント折り返し・カラー装飾抑止対応）によるアセンブル詳細リスト表示に対応しています
    - 既定の未初期化メモリ／レジスタ扱い（`"undefined"`）では ROBDD＋Known-Bits 記号実行により未定値を `#----` / `---`（確定ニブルは `#0---` 等）で表示しつつ、`XOR GR1,GR1` や `AND #FF00`＋`AND #00FF`、同アドレス読込後の `XOR` 等で確実に値が確定する挙動を保証します（不定フラグ分岐時は続行/停止を選択可能）
 10. **VS Code DAP デバッガ統合（COMET2 Debugger）**
-   - エディタ左端のブレークポイント設定（非命令・コメント行から次命令行への自動スナップ対応）、F5 / `CASL2: COMET2 でデバッグ` による起動、ステップ実行（ステップイン・ステップオーバー・ステップアウト・続行・停止）、`CALL`/`RET` コールスタック表示、`GR0`〜`GR7`・`PR`・`SP`・`FR <OSZ>`・ラベル・スタックのインスペクトおよび値の書き換え、ホバー評価・Debug Console（`du` / `st` / `p` 等）・メモリビューア（読み書き）、`IN` 入力プロンプト・`OUT` 出力に対応しています
+   - エディタ左端のブレークポイント設定（非命令・コメント行から次命令行への自動スナップ対応）、F5 / `CASL2: COMET2 でデバッグ` による起動、デバッグ開始時のアセンブル詳細リスト自動表示（`casl2.debug.showAssembleListingOnStart`）、ステップ実行（ステップイン・ステップオーバー・ステップアウト・続行・停止）、`CALL`/`RET` コールスタック表示、`GR0`〜`GR7`・`PR`・`SP`・`FR <OSZ>`・ラベル・スタックのインスペクトおよび値の書き換え、ホバー評価・Debug Console（`du` / `st` / `p` 等）・メモリビューア（読み書き）、`IN` 入力プロンプト・`OUT` 出力に対応しています
 11. **Web 版 VS Code（`vscode.dev`）・WSL / リモート環境対応**
    - ブラウザ／WebWorker 環境向けバンドル（`dist/web/extension.js`）と `extensionKind: ["ui", "workspace"]` を提供し、`vscode.dev` 上の仮想ファイルシステム（`vscode-vfs://` 等）や制限付きワークスペースだけでなく、WSL（`WSL: Ubuntu` 等）や Remote 環境でも追加インストール不要でそのまま編集・診断・COMET2 実行・DAP デバッグを利用できます
 
@@ -95,6 +95,7 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
 | `casl2.comet2.uninitializedFill` | `"undefined" \| "zero" \| "ones" \| "random" \| "randomNonZero"` | `"undefined"` | 未指定レジスタ・フラグ・`DS` 領域・未使用メモリの初期値・追跡方式（記号的不定 `#----` / `0` / `FFFF` / 疑似乱数 / 非ゼロ疑似乱数＋`OF=1` 固定） |
 | `casl2.comet2.maxSteps` | `integer` | `100000` | 連続実行時の無限ループ防止用最大ステップ数 |
 | `casl2.comet2.dumpLines` | `integer` | `5` | `du` / `st` コマンドで語数省略時に表示する既定の行数（1行8語、5行 = 40語） |
+| `casl2.debug.showAssembleListingOnStart` | `boolean` | `true` | CASL2 デバッグ開始時にアセンブル詳細リストを隣のペインへ自動表示・更新するかどうか |
 
 > [!TIP]
 > **スペース／タブおよびタブ幅の切り替え（インデントの選択）**  

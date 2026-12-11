@@ -11,7 +11,7 @@
 - **想定ユーザー**:
   - 基本情報技術者試験の受験者、情報工学系・情報処理系の学生・学習者、教育・演習環境の指導者。
 - **対象範囲（MVP）**:
-  - `casl2` 言語登録・言語構成（`.cas`, `.casl`, `.casl2`）
+  - `casl2` 言語登録・言語構成（`.cas`, `.casl`, `.casl2`）およびアセンブル詳細リスト専用言語 `casl2-listing`（`.casl2lst`, `.caslst`）
   - TextMate 文法によるシンタックスハイライト
   - FE CASL2 仕様に基づく動的コードスニペット（VS Code「インデントの選択」に連動してスペース／タブ切替）
   - Tab / Shift+Tab による列位置揃えおよび整形コマンド / フォーマッタ
@@ -43,7 +43,7 @@
 
 ```mermaid
 graph TD
-    Manifest["拡張機能マニフェスト / 宣言的定義<br/>package.json / language-configuration.json<br/>syntaxes/casl2.tmLanguage.json / snippets/casl2.json"]
+    Manifest["拡張機能マニフェスト / 宣言的定義<br/>package.json / language-configuration.json<br/>syntaxes/casl2.tmLanguage.json / casl2-listing.tmLanguage.json / snippets/casl2.json"]
     VSCodeHost["VS Code エディタ / コマンド / 設定UI"]
     Adapter["VS Code アダプタ層<br/>src/extension.ts / src/config.ts / src/messages.ts<br/>src/comet2Terminal.ts / src/debugAdapter.ts"]
     Domain["純粋ドメインロジック層 (VS Code 非依存)<br/>src/casl2/* (整形・Tab・検証・補完・シグネチャ・シンボル・QuickFix)<br/>src/comet2/* (アセンブラ・VM・逆アセンブラ・REPL・DAPセッション)"]

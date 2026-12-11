@@ -2,6 +2,20 @@
 
 この拡張機能のリリース履歴です。詳細な設計決定記録（ADR）や開発ドキュメントは [GitHub リポジトリ](https://github.com/murozono-aiki/vscode-casl2) の `docs/records/CHANGELOG.md` を参照してください。
 
+## [1.3.0] - 2026-12-11
+
+### Fixed
+- サブルーチンの `SUB START BEGIN` 形式で `START` 直後に `DS`/`DC` が配置されている場合、Pass 1.5 により全 `START` 単位の実行開始番地オペランドを解決して `SUB` エントリーアドレスを更新するよう修正し、既定 `undefined` モードの `CALL SUB` で不定命令誤停止が発生しないよう解消
+- `DS` 領域のアドレスも `AssembledProgram.addressToLine` へ登録（未初期化マーク `initializedMask = 0` およびブレークポイント除外は維持）し、万一 `DS` 領域へ実行が入った際に誤って呼び出し元 `CALL` 行ではなく正確な `DS` 行をハイライトするよう改善
+- DAP デバッガ（`Casl2DebugSession`）の `CALL`/`RET` コールフレーム更新で `vm.status === 'running'` を厳密に確認するとともに、`stepOver` / `stepOutOf` / `runUntilStop` の各ループに `maxSteps` 上限チェックを追加
+
+### Added
+- アセンブル詳細リスト専用言語 `casl2-listing`（`.casl2lst`, `.caslst`）、TextMate 文法（`syntaxes/casl2-listing.tmLanguage.json`）、および `[casl2-listing]` の `configurationDefaults`（`editor.colorDecorators: false`, `editor.defaultColorDecorators: "never"`, `editor.wordWrap: "off"`, `editor.tabSize: 8`, `editor.insertSpaces: true`）を追加し、16進数定数のカラー装飾誤表示と自動折り返し崩れを抑止
+- 読み取り専用仮想ドキュメントプロバイダ（`casl2-listing:/<file>.casl2lst`）と設定 `casl2.debug.showAssembleListingOnStart`（既定 `true`）を追加し、`casl2` デバッグ開始時にアセンブル詳細リストを隣のペインへ自動表示・更新するよう改善
+
+### Changed
+- `formatAssembleListing` を拡張し、`LINE ADDR WORDS      SOURCE` ヘッダの付与、ソース内タブ文字のスペース列揃え展開、および長い `;` コメントをセミコロン開始列に合わせて全角・半角幅ベースで折り返す整形を追加
+
 ## [1.2.0] - 2026-12-11
 
 ### Added

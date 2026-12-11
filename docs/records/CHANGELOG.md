@@ -5,6 +5,27 @@
 
 ---
 
+## [1.3.0] - 2026-12-11 (サブルーチン `START` 解決修正・`casl2-listing` 専用言語・デバッグ時自動表示)
+
+### 追加・変更内容
+- `src/comet2/assembler.ts` に Pass 1.5 を追加し、すべての `START` 命令の実行開始番地オペランドを解決して `START` エントリーシンボルのアドレスを更新するよう修正。あわせて `DS` 領域アドレスを `addressToLine` へ登録（`initializedMask = 0`・`executableLineToAddress` 除外は維持）
+- `src/comet2/debugSession.ts` の `executeOneMachineStep` における `CALL`/`RET` コールフレーム操作条件を `this.vm.status === 'running'` に厳格化し、`stepOver` / `stepOutOf` / `runUntilStop` に `this.vm.stepCount >= this.maxSteps` チェックを追加
+- `syntaxes/casl2-listing.tmLanguage.json`・`package.json`・`src/extension.ts` を更新し、専用言語 `casl2-listing`（`.casl2lst`, `.caslst`）、`[casl2-listing]` のカラー装飾・自動折り返し抑止設定、仮想ドキュメントプロバイダ `Casl2ListingContentProvider`、設定 `casl2.debug.showAssembleListingOnStart`（既定 `true`）、およびデバッグ開始時の隣ペイン自動表示を追加
+- `formatAssembleListing` にヘッダ行 `LINE ADDR WORDS      SOURCE`、タブからスペースへの列揃え展開、および長い `;` コメントの表示幅ベース折り返し整形を実装
+- バージョンを `1.3.0` へ更新（`package.json`, `package-lock.json`）および単体・Web サンドボックス・結合テストを拡充
+
+#### ADR-018: サブルーチン `START` 実行開始番地の全単位解決・`DS` 行マッピング・DAP ステップ保護
+- **背景**: 2 パスアセンブラの Pass 1 では `START` 行のアドレスをセクション先頭 `currentAddr` としてシンボル登録し、Pass 2 では最初の `START` のみ `entryAddress` をオペランド解決していたため、`SUB START BEGIN` の直後に `DS`/`DC` を記述したサブルーチンを `CALL SUB` で呼ぶと、`undefined` 既定モードで `DS` 領域を実行して不定命令停止する不具合があった。また、`DS` アドレスが `addressToLine` に未登録だったため停止時のスタックトレースが親フレームを指して混乱を招き、さらに失敗した `CALL`/`RET` でのコールフレーム誤操作や DAP ループ側の `maxSteps` 未チェックも残っていた。
+- **決定**: Pass 1 完了後の Pass 1.5 で全 `START` 単位の開始番地オペランドを解決して `unitSymbols`/`entrySymbols`/`globalSymbols`/`symbols` の該当 `SymbolEntry.address` を直接更新する。さらに `DS` の語アドレスを `addressToLine` のみに登録して例外発生行を正確に特定可能とし、`Casl2DebugSession` 側は `vm.status === 'running'` 確認と全実行ループの `maxSteps` 上限チェックを徹底する。
+- **影響・利点**: 先頭に作業用 `DS`/`DC` を持つ一般的なサブルーチンでも `comet>` と DAP デバッガの双方で仕様どおり正常実行でき、不正ジャンプ時・無限ループ時の診断精度と安全性が向上した。
+
+#### ADR-019: `casl2-listing` 専用言語・仮想ドキュメント・整形折り返し・デバッグ開始時自動表示
+- **背景**: 従来の `casl2.assembleListing` は `language: 'plaintext'` の無名新規ドキュメントを開いていたため、VS Code が 16 進ワードを CSS カラーコードと誤認してカラーピッカーを表示する問題、タブ区切りソースの表示列崩れ、長いコメントの折り返し崩れ、毎回未保存タブが増える煩雑さ、およびデバッグ中の参照しづらさがあった。
+- **決定**: 専用言語 `casl2-listing`（拡張子 `.casl2lst` / `.caslst`、TextMate 文法 `source.casl2-listing`、`[casl2-listing]` でのカラー装飾無効化・`wordWrap: "off"`）と読み取り専用 `TextDocumentContentProvider`（`casl2-listing:/<name>.casl2lst`）を導入し、`formatAssembleListing` でスペース基準の列展開とセミコロン開始列合わせのコメント折り返しを行う。さらに `casl2.debug.showAssembleListingOnStart`（既定 `true`）により `casl2` デバッグ開始時に `ViewColumn.Beside`（`preserveFocus: true`）で自動表示・同一タブ更新する。
+- **影響・利点**: 保存確認なしで常に最新の見やすいアセンブル詳細リストを並べて参照しながらステップ実行・メモリ確認を行えるようになった。
+
+---
+
 ## [1.2.0] - 2026-12-11 (Tab 補完確定＋列揃え・記号的不定値追跡・WSL UI ホスト対応)
 
 ### 追加・変更内容

@@ -337,4 +337,87 @@ describe('Phase 2B: Casl2DebugSession (DAP)', () => {
     const stackResp = await send('stackTrace', { threadId: 1 });
     assert.equal((stackResp.body?.stackFrames as Array<{ line: number }>)[0].line, 6);
   });
+
+  it('SUB START BEGIN 形式のサブルーチンをステップオーバーおよび連続実行でき、DS 突入や無限ループも安全に停止できること', async () => {
+    const okSrc = [
+      'MAIN    START',
+      '        LAD     GR1,10',
+      '        CALL    SUB',
+      '        RET',
+      '        END',
+      'SUB     START   BEGIN',
+      'WORK    DS      2',
+      'BEGIN   ADDA    GR1,=5',
+      '        RET',
+      '        END',
+    ].join('\n');
+
+    const harnessOk = new DebugTestHarness({ '/sub.cas': okSrc });
+    await harnessOk.request('initialize', { linesStartAt1: true, columnsStartAt1: true });
+    await harnessOk.request('launch', {
+      program: '/sub.cas',
+      stopOnEntry: true,
+      uninitializedFill: 'undefined',
+    });
+    await harnessOk.request('configurationDone');
+
+    let mark = harnessOk.messages.length;
+    await harnessOk.request('next', { threadId: 1 }); // LAD GR1,10 -> CALL SUB
+    await harnessOk.waitForEvent('stopped', mark);
+
+    mark = harnessOk.messages.length;
+    await harnessOk.request('next', { threadId: 1 }); // CALL SUB を stepOver で完了
+    await harnessOk.waitForEvent('stopped', mark);
+
+    const vars = (await harnessOk.request('variables', { variablesReference: 1 })).body
+      ?.variables as Array<{ name: string; value: string }>;
+    assert.equal(vars.find((v) => v.name === 'GR1')?.value, '#000F (15)');
+
+    mark = harnessOk.messages.length;
+    await harnessOk.request('continue', { threadId: 1 });
+    await harnessOk.waitForEvent('terminated', mark);
+
+    // DS 領域へ直接ジャンプした場合は undefinedInstruction で停止し、DS 行そのものを stackTrace で指すこと
+    const dsJumpSrc = [
+      'MAIN    START',
+      '        CALL    BUF',
+      '        RET',
+      'BUF     DS      1',
+      '        END',
+    ].join('\n');
+    const harnessDs = new DebugTestHarness({ '/ds.cas': dsJumpSrc });
+    await harnessDs.request('initialize', { linesStartAt1: true, columnsStartAt1: true });
+    await harnessDs.request('launch', {
+      program: '/ds.cas',
+      stopOnEntry: false,
+      uninitializedFill: 'undefined',
+    });
+    mark = harnessDs.messages.length;
+    await harnessDs.request('configurationDone');
+    const dsStop = await harnessDs.waitForEvent('stopped', mark);
+    assert.equal(dsStop.body?.reason, 'exception');
+
+    const dsStack = (await harnessDs.request('stackTrace', { threadId: 1 })).body
+      ?.stackFrames as Array<{ name: string; line: number }>;
+    assert.equal(dsStack[0].line, 4); // BUF DS 1 の行
+
+    // 無限ループが continue 時に maxSteps で停止すること
+    const loopSrc = [
+      'MAIN    START',
+      'LOOP    JUMP    LOOP',
+      '        END',
+    ].join('\n');
+    const harnessLoop = new DebugTestHarness({ '/loop.cas': loopSrc });
+    await harnessLoop.request('initialize', { linesStartAt1: true, columnsStartAt1: true });
+    await harnessLoop.request('launch', {
+      program: '/loop.cas',
+      stopOnEntry: false,
+      maxSteps: 10,
+    });
+    mark = harnessLoop.messages.length;
+    await harnessLoop.request('configurationDone');
+    const maxStop = await harnessLoop.waitForEvent('stopped', mark);
+    assert.equal(maxStop.body?.reason, 'pause');
+    assert.equal(maxStop.body?.description, '最大ステップ数到達');
+  });
 });

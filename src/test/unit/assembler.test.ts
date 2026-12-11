@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { assembleCasl2, formatAssembleListing } from '../../comet2/assembler';
 import { formatHex4 } from '../../comet2/opcodes';
+import { Comet2VM } from '../../comet2/vm';
 
 describe('assembler (IPA FE CASL2 2パスアセンブラ)', () => {
   it('基本的なロード・加算・定数定義の正確な機械語ワードとアセンブルリストを生成すること', () => {
@@ -128,5 +129,81 @@ describe('assembler (IPA FE CASL2 2パスアセンブラ)', () => {
     // local では別単位の LOOP 同士が衝突せず、START ラベル SUB への CALL も成功する
     const localOk = assembleCasl2(sameLocalName, { labelScope: 'local' });
     assert.deepEqual(localOk.errors, []);
+  });
+
+  it('サブルーチン START の実行開始番地オペランド解決・DS 行マッピング・不定回避を検証すること', async () => {
+    const src = [
+      'MAIN    START',
+      '        LAD     GR1,10',
+      '        CALL    SUB',
+      '        RET',
+      '        END',
+      'SUB     START   BEGIN',
+      'WORK    DS      2',
+      'BEGIN   ADDA    GR1,=5',
+      '        RET',
+      '        END',
+    ].join('\n');
+
+    for (const labelScope of ['global', 'local'] as const) {
+      const prog = assembleCasl2(src, { labelScope });
+      assert.deepEqual(prog.errors, []);
+
+      const subSym = prog.symbols.find((s) => s.name === 'SUB');
+      const beginSym = prog.symbols.find((s) => s.name === 'BEGIN');
+      const workSym = prog.symbols.find((s) => s.name === 'WORK');
+      assert.ok(subSym && beginSym && workSym);
+      assert.equal(subSym.address, beginSym.address);
+      assert.notEqual(subSym.address, workSym.address);
+
+      // DS 領域 (WORK) は initializedMask=0 かつ executableLineToAddress 対象外だが、addressToLine には登録される
+      assert.equal(prog.initializedMask[workSym.address - prog.loadAddress], 0);
+      assert.equal(prog.initializedMask[workSym.address - prog.loadAddress + 1], 0);
+      assert.equal(prog.addressToLine.get(workSym.address), 6);
+      assert.equal(prog.addressToLine.get(workSym.address + 1), 6);
+      assert.equal(prog.executableLineToAddress.has(6), false);
+
+      // 既定の undefined モードで CALL SUB が DS を踏まず BEGIN へ分岐して正常終了する
+      const vm = new Comet2VM(prog, { uninitializedFill: 'undefined' });
+      const stopReason = await vm.run({ readLine: async () => null, writeLine: () => undefined });
+      assert.equal(stopReason, 'halted');
+      assert.equal(vm.gr[1], 15);
+    }
+  });
+
+  it('アセンブル詳細リストでヘッダ付与・タブ展開・長いコメントの列揃い折り返しが行われること', () => {
+    const src = [
+      'MAIN\tSTART',
+      '\tLAD\tGR1,=#000F\t; 非常に長い日本語コメントが続いて折り返される場合でもセミコロン開始列で揃うことを確認するテスト文字列',
+      'MSG\tDC\t\'ABCDEFGHIJ\'\t; Very long English comment that should wrap cleanly across multiple listing rows without distortion',
+      '\tRET',
+      '\tEND',
+    ].join('\n');
+
+    const prog = assembleCasl2(src);
+    assert.deepEqual(prog.errors, []);
+
+    const listing = formatAssembleListing(prog, 'sample.cas', { maxLineWidth: 80 });
+    assert.equal(listing.includes('\t'), false, 'リスト出力にタブ文字が残らないこと');
+
+    const lines = listing.split('\n');
+    assert.equal(lines[0], 'CASL LISTING sample.cas');
+    assert.equal(lines[1], 'LINE ADDR WORDS      SOURCE');
+
+    const ladIdx = lines.findIndex((l) => l.includes('LAD'));
+    assert.ok(ladIdx >= 2);
+    const ladCommentCol = lines[ladIdx].indexOf(';');
+    assert.ok(ladCommentCol > 21);
+    assert.ok(lines[ladIdx + 1].trimStart().startsWith('; '));
+    assert.equal(
+      lines[ladIdx + 1].indexOf(';'),
+      ladCommentCol,
+      '日本語コメント折り返し行のセミコロン開始位置が揃うこと'
+    );
+
+    const dcIdx = lines.findIndex((l) => l.includes("DC"));
+    assert.ok(dcIdx >= 2);
+    const dcCommentCol = lines[dcIdx].indexOf(';');
+    assert.equal(lines[dcIdx + 1].indexOf(';'), dcCommentCol);
   });
 });

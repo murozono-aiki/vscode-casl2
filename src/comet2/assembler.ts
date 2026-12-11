@@ -1,5 +1,10 @@
+import {
+  formatCasl2Line,
+  getVisualWidth,
+  normalizeAlignmentConfig,
+} from '../casl2/formatter';
 import { parseCasl2Line } from '../casl2/lineParser';
-import { LabelScope } from '../casl2/types';
+import { AlignmentConfig, LabelScope } from '../casl2/types';
 import { validateCasl2Document } from '../casl2/validator';
 import { encodeJisX0201String } from './jisx0201';
 import { COMET2_OPCODES, encodeFirstWord, formatHex4 } from './opcodes';
@@ -365,6 +370,52 @@ export function assembleCasl2(
     return emptyResult(errors);
   }
 
+  // Pass 1.5: すべての START 命令の実行開始番地オペランドを解決し、エントリーシンボルを更新する
+  const startEntryAddressByUnit = new Map<number, number>();
+  for (const stmt of statements) {
+    if (stmt.opcode !== 'START') {
+      continue;
+    }
+    let resolvedEntry = stmt.address;
+    if (stmt.operands.length === 1) {
+      const targetName = stmt.operands[0];
+      const targetSym =
+        labelScope === 'global'
+          ? unitSymbols[stmt.unitIndex]?.get(targetName) ?? globalSymbols.get(targetName)
+          : unitSymbols[stmt.unitIndex]?.get(targetName);
+      if (!targetSym) {
+        errors.push({
+          line: stmt.line,
+          message: `${stmt.line + 1}行目: 未定義のラベル "${targetName}" が参照されています。`,
+        });
+      } else {
+        resolvedEntry = targetSym.address;
+        if (stmt.label) {
+          const startSym = unitSymbols[stmt.unitIndex]?.get(stmt.label);
+          if (startSym) {
+            const updated: SymbolEntry = { ...startSym, address: resolvedEntry };
+            unitSymbols[stmt.unitIndex]?.set(stmt.label, updated);
+            if (entrySymbols.get(stmt.label) === startSym) {
+              entrySymbols.set(stmt.label, updated);
+            }
+            if (globalSymbols.get(stmt.label) === startSym) {
+              globalSymbols.set(stmt.label, updated);
+            }
+            const symIdx = symbols.indexOf(startSym);
+            if (symIdx !== -1) {
+              symbols[symIdx] = updated;
+            }
+          }
+        }
+      }
+    }
+    startEntryAddressByUnit.set(stmt.unitIndex, resolvedEntry);
+  }
+
+  if (errors.length > 0) {
+    return emptyResult(errors);
+  }
+
   const totalSize = currentAddr - loadAddress;
   const words = new Uint16Array(totalSize);
   const initializedMask = new Uint8Array(totalSize);
@@ -428,8 +479,7 @@ export function assembleCasl2(
 
     if (opcode === 'START') {
       if (!firstEntryResolved) {
-        entryAddress =
-          operands.length === 1 ? resolveSymbol(operands[0], uIdx, line) : address;
+        entryAddress = startEntryAddressByUnit.get(uIdx) ?? address;
         firstEntryResolved = true;
       }
       listing.push({ line, address, words: [], source: stmt.source });
@@ -454,7 +504,14 @@ export function assembleCasl2(
     }
 
     if (opcode === 'DS') {
-      // DS は初期値不定領域のため initializedMask を立てない
+      // DS は初期値不定領域のため initializedMask を立てないが、
+      // 誤って DS 領域へ実行が突入した際に正確な行を特定できるよう addressToLine のみ登録する。
+      for (let k = 0; k < stmt.size; k += 1) {
+        const addr = address + k;
+        if (!addressToLine.has(addr)) {
+          addressToLine.set(addr, line);
+        }
+      }
       listing.push({ line, address, words: [], source: stmt.source });
       continue;
     }
@@ -548,14 +605,147 @@ export function assembleCasl2(
   };
 }
 
+export interface AssembleListingOptions {
+  /** ソース列揃え設定（省略時はデフォルト 8 桁区切り・スペース展開） */
+  alignmentConfig?: Partial<AlignmentConfig>;
+  /** 1行あたりの最大表示幅（超過する長いコメントを整形して折り返す） */
+  maxLineWidth?: number;
+}
+
+const LISTING_PREFIX_WIDTH = 21; // "LINE ADDR WORDS      ".length
+const DEFAULT_LISTING_MAX_WIDTH = 100;
+
+function expandTabsToSpaces(text: string, tabSize: number, startCol = 0): string {
+  let out = '';
+  let col = startCol;
+  for (const ch of text) {
+    if (ch === '\t') {
+      const spaces = tabSize - (col % tabSize);
+      out += ' '.repeat(spaces);
+      col += spaces;
+    } else {
+      out += ch;
+      col += getVisualWidth(ch, tabSize, col);
+    }
+  }
+  return out;
+}
+
+function wrapCommentText(text: string, maxBodyWidth: number, tabSize: number): string[] {
+  const limit = Math.max(12, maxBodyWidth);
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return [''];
+  }
+
+  const lines: string[] = [];
+  let remaining = trimmed;
+
+  while (remaining.length > 0) {
+    if (getVisualWidth(remaining, tabSize) <= limit) {
+      lines.push(remaining);
+      break;
+    }
+
+    let width = 0;
+    let cutIndex = 0;
+    let lastSpaceIndex = -1;
+    let i = 0;
+
+    for (const ch of remaining) {
+      const chWidth = getVisualWidth(ch, tabSize, width);
+      if (width + chWidth > limit) {
+        break;
+      }
+      if (ch === ' ') {
+        lastSpaceIndex = i;
+      }
+      width += chWidth;
+      i += ch.length;
+      cutIndex = i;
+    }
+
+    if (cutIndex === 0) {
+      // 単一文字が幅上限を超える場合は無限ループ防止のため 1 文字だけ進む
+      const first = remaining[Symbol.iterator]().next().value as string;
+      cutIndex = first.length;
+    } else if (lastSpaceIndex > 0) {
+      // 空白区切りが後半にあれば単語境界で折り返す
+      const pieceUpToSpace = remaining.slice(0, lastSpaceIndex);
+      if (getVisualWidth(pieceUpToSpace, tabSize) >= Math.floor(limit * 0.4)) {
+        cutIndex = lastSpaceIndex;
+      }
+    }
+
+    lines.push(remaining.slice(0, cutIndex).trimEnd());
+    remaining = remaining.slice(cutIndex).trimStart();
+  }
+
+  return lines;
+}
+
+function formatListingSource(
+  rawSource: string,
+  lineNum: number,
+  alignConfig: AlignmentConfig,
+  maxLineWidth: number
+): { firstLine: string; commentContinuations: string[]; commentIndent: number } {
+  const { formattedLine, skipped } = formatCasl2Line(rawSource, alignConfig, lineNum);
+  const normalized = expandTabsToSpaces(
+    skipped ? rawSource : formattedLine,
+    alignConfig.tabSize
+  ).trimEnd();
+
+  const totalWidth = LISTING_PREFIX_WIDTH + getVisualWidth(normalized, alignConfig.tabSize);
+  if (totalWidth <= maxLineWidth) {
+    return { firstLine: normalized, commentContinuations: [], commentIndent: 0 };
+  }
+
+  const { tokens } = parseCasl2Line(normalized, lineNum);
+  if (!tokens.comment || !tokens.commentSpan) {
+    return { firstLine: normalized, commentContinuations: [], commentIndent: 0 };
+  }
+
+  const codePart = normalized.slice(0, tokens.commentSpan.start);
+  const commentStartCol = getVisualWidth(codePart, alignConfig.tabSize);
+  const availableCommentWidth = maxLineWidth - LISTING_PREFIX_WIDTH - commentStartCol;
+  // '; ' 分の 2 文字を除いたコメント本文幅で折り返す
+  const bodyChunks = wrapCommentText(
+    tokens.comment.slice(1),
+    availableCommentWidth - 2,
+    alignConfig.tabSize
+  );
+
+  if (bodyChunks.length <= 1) {
+    return { firstLine: normalized, commentContinuations: [], commentIndent: 0 };
+  }
+
+  return {
+    firstLine: `${codePart}; ${bodyChunks[0]}`,
+    commentContinuations: bodyChunks.slice(1).map((chunk) => `; ${chunk}`),
+    commentIndent: commentStartCol,
+  };
+}
+
 /**
  * アセンブル詳細リスト文字列（アドレス・機械語ワード・定義済みシンボル一覧）を生成する。
  */
 export function formatAssembleListing(
   program: AssembledProgram,
-  fileName = 'program.cas'
+  fileName = 'program.cas',
+  options?: AssembleListingOptions
 ): string {
-  const lines: string[] = [`CASL LISTING ${fileName}`];
+  const { config: normalized } = normalizeAlignmentConfig(options?.alignmentConfig);
+  const listingAlignConfig: AlignmentConfig = {
+    ...normalized,
+    indentStyle: 'spaces',
+  };
+  const maxLineWidth = options?.maxLineWidth ?? DEFAULT_LISTING_MAX_WIDTH;
+
+  const lines: string[] = [
+    `CASL LISTING ${fileName}`,
+    'LINE ADDR WORDS      SOURCE',
+  ];
 
   for (const item of program.listing) {
     const lineNo = String(item.line + 1).padStart(4, ' ');
@@ -568,14 +758,35 @@ export function formatAssembleListing(
             .map((w) => formatHex4(w))
             .join(' ')
             .padEnd(9, ' ');
-    lines.push(`${lineNo} ${addrHex} ${wordsText}  ${item.source}`);
+    const { firstLine, commentContinuations, commentIndent } = formatListingSource(
+      item.source,
+      item.line,
+      listingAlignConfig,
+      maxLineWidth
+    );
+    lines.push(`${lineNo} ${addrHex} ${wordsText}  ${firstLine}`);
 
+    const extraWordLines: string[] = [];
     for (let offset = 2; offset < item.words.length; offset += 2) {
       const extraWords = item.words
         .slice(offset, offset + 2)
         .map((w) => formatHex4(w))
         .join(' ');
-      lines.push(`${lineNo} ${formatHex4(item.address + offset)} ${extraWords}`);
+      extraWordLines.push(`${lineNo} ${formatHex4(item.address + offset)} ${extraWords}`);
+    }
+
+    const extraRows = Math.max(extraWordLines.length, commentContinuations.length);
+    for (let r = 0; r < extraRows; r += 1) {
+      const wordRow = extraWordLines[r];
+      const commentCont = commentContinuations[r];
+      if (wordRow && commentCont) {
+        const paddedWordRow = wordRow.padEnd(LISTING_PREFIX_WIDTH, ' ');
+        lines.push(`${paddedWordRow}${' '.repeat(commentIndent)}${commentCont}`);
+      } else if (wordRow) {
+        lines.push(wordRow);
+      } else if (commentCont) {
+        lines.push(`${' '.repeat(LISTING_PREFIX_WIDTH + commentIndent)}${commentCont}`);
+      }
     }
   }
 

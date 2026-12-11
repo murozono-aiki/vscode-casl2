@@ -60,14 +60,14 @@
 ### 1.6 Phase 2A アセンブラ・COMET2 仮想マシン・対話型コマンド仕様（`src/comet2/*`）
 - **命令語構成**: IPA 試験仕様参考資料「1. 命令語の構成」に基づき、1語長／2語長機械語（`NOP` `00` 〜 `SVC` `F0`）を生成。`JUMP` 等の未使用 `r/r1` や `x/r2` フィールドは `0` で埋める。
 - **リテラル・文字コード**: リテラルから生成される `DC` 語は `END` 直前にまとめて配置。文字定数および `IN`/`OUT`（`SVC 1`/`2`）は JIS X 0201（`0x20`〜`0x7E`, `0xA1`〜`0xDF`）を使用。
-- **ラベルスコープ（`casl2.assembler.labelScope`）**: 既定値 `"global"`（ファイル全体単一名前空間）に加え、プログラム単位の `"local"`（`START`〜`END` ごとに局所名前空間を分離し、`START` ラベルのみ大域参照可）を切替可能。
+- **ラベルスコープ（`casl2.assembler.labelScope`）**: 既定値 `"global"`（ファイル全体単一名前空間）に加え、プログラム単位の `"local"`（`START`〜`END` ごとに局所名前空間を分離し、`START` ラベルのみ大域参照可）を切替可能。また Pass 1.5 により主プログラムだけでなくサブルーチンの `START <実行開始番地>` オペランドもすべて解決して `CALL` 飛び先アドレスを更新する。
 - **未指定領域・レジスタ初期値（`casl2.comet2.uninitializedFill`）**: プログラム開始時の `GR0`〜`GR7`・`FR`・`DS` 領域・未使用メモリの扱いを `"undefined"`（**既定**: ROBDD＋Known-Bits 記号的不定値追跡、`#----` / ニブル部分確定 `#0---` 表示、自己 `XOR`・マスク `AND`・同アドレス読込後 `XOR` 等を厳密保証、不定フラグ分岐はユーザー選択、不定メモリアクセスは警告付き続行、不定ジャンプ／不定命令フェッチは停止）、`"zero"`（`#0000`）、`"ones"`（`#FFFF`）、`"random"`（疑似乱数 `#0000`〜`#FFFF`）、`"randomNonZero"`（コントロールされた乱数: `OF=1` 固定、`SF`/`ZF` ランダム、レジスタ・メモリは `#0000` を除いた `#0001`〜`#FFFF`）から選択可能。
 - **対話型コマンド（`comet>`）**: `r`/`run`, `s`/`step [N]`, `b`/`break`, `i`/`info`, `d`/`delete`, `p`/`print`（`FR ... <OSZ>` 表示）, `du`/`dump [ADDR [N]]`（既定行数は `casl2.comet2.dumpLines` 既定 `5` × 8 語 = 40 語、語数指定時はアドレス指定必須）, `st`/`stack [N]`, `j`/`jump`, `m`/`memory`, `di`/`disasm`, `h`/`help`, `q`/`quit`。`s`/`step` および `r`/`run` の停止時レジスタ出力では、視認性のためレジスタ表示直前に空行を挿入する。
-- **16進数カラー装飾の抑止**: `[casl2]` の `configurationDefaults` で `editor.colorDecorators: false` および `editor.defaultColorDecorators: "never"` を指定し、`#0000` や `#FF00` 等の 16 進定数に対する VS Code のカラーピッカー／色チップ表示を抑止する。
+- **アセンブル詳細リスト専用言語・16進数カラー装飾の抑止**: `[casl2]` およびアセンブル詳細リスト専用の `[casl2-listing]`（`.casl2lst` / `.caslst`、`casl2-listing:/` 仮想ドキュメント）の `configurationDefaults` で `editor.colorDecorators: false` および `editor.defaultColorDecorators: "never"` を指定し、`#0000` や `#FF00` 等に対する VS Code のカラーピッカー／色チップ表示を抑止する。リスト出力ではタブのスペース展開と長いコメントのセミコロン開始列折り返しも行う。
 
 ### 1.7 Phase 2B DAP デバッガ仕様（`src/comet2/debugSession.ts`, `src/debugAdapter.ts`）
-- **起動構成 (`type: "casl2"`)**: `program`、`stopOnEntry`、`labelScope`、`uninitializedFill`、`maxSteps`、`dumpLines` をサポート（未指定時はワークスペース／ユーザー設定から補完）。エディタタイトルメニューまたは `F5` から即時起動可能。
-- **ブレークポイント**: `AssembledProgram.executableLineToAddress`（`START`/`END`/`DS`/`DC` を除く実命令・マクロ行）を用い、コメント行や空行・擬似命令行に置かれたブレークポイントは同ファイル後続の最初の実行可能行へスナップ（後続命令がなければ未検証扱い）。
+- **起動構成 (`type: "casl2"`)**: `program`、`stopOnEntry`、`labelScope`、`uninitializedFill`、`maxSteps`、`dumpLines` をサポート（未指定時はワークスペース／ユーザー設定から補完）。エディタタイトルメニューまたは `F5` から即時起動可能。また設定 `casl2.debug.showAssembleListingOnStart`（既定 `true`）によりデバッグ開始時にアセンブル詳細リストを隣のペインへ自動表示・更新する。
+- **ブレークポイント**: `AssembledProgram.executableLineToAddress`（`START`/`END`/`DS`/`DC` を除く実命令・マクロ行）を用い、コメント行や空行・擬似命令行に置かれたブレークポイントは同ファイル後続の最初の実行可能行へスナップ（後続命令がなければ未検証扱い）。`DS` 領域アドレスはブレークポイント対象から除外しつつ `addressToLine` へのみ登録し、誤突入時の例外発生行を正確に特定する。
 - **実行制御・コールスタック**: `continue`、`next`（`CALL` のステップオーバー）、`stepIn`（`IN`/`OUT`/`RPUSH`/`RPOP` 等の複数ワード展開マクロは 1 ソース行単位で進める）、`stepOut`、`pause`、`terminate`、`disconnect`。`CALL` (`0x80`) と `RET` (`0x81`) をフックして再帰呼び出しを含むコールスタックを正確に管理。
 - **インスペクタ・式評価・メモリ**: スコープは「レジスタ (CPU)」「ラベル / メモリ」「スタック (SP)」の 3 系統。`setVariable` によるレジスタ／フラグ／ラベル書き換え、`evaluate` によるホバー・Watch・Debug Console (`du`/`st`/`p` 等) 評価、`readMemory`/`writeMemory`（16bit ワードをビッグエンディアンバイト列として入出力）を提供。
 

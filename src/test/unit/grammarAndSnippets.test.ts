@@ -193,6 +193,8 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
       galleryBanner: { color: string; theme: string };
       dependencies: Record<string, string>;
       contributes: {
+        languages?: Array<{ id: string; extensions: string[] }>;
+        grammars?: Array<{ language: string; scopeName: string; path: string }>;
         breakpoints?: Array<{ language: string }>;
         debuggers?: Array<{ type: string; languages: string[] }>;
         commands: Array<{ command: string; title: string }>;
@@ -250,6 +252,39 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
       pkg.contributes.configurationDefaults?.['[casl2]']?.['editor.defaultColorDecorators'],
       'never'
     );
+    assert.equal(
+      pkg.contributes.configuration.properties['casl2.debug.showAssembleListingOnStart'].default,
+      true
+    );
+    assert.ok(
+      pkg.contributes.languages?.some(
+        (l) => l.id === 'casl2-listing' && l.extensions.includes('.casl2lst') && l.extensions.includes('.caslst')
+      )
+    );
+    assert.ok(
+      pkg.contributes.grammars?.some(
+        (g) => g.language === 'casl2-listing' && g.scopeName === 'source.casl2-listing'
+      )
+    );
+    const listingDefaults = pkg.contributes.configurationDefaults?.['[casl2-listing]'];
+    assert.equal(listingDefaults?.['editor.colorDecorators'], false);
+    assert.equal(listingDefaults?.['editor.defaultColorDecorators'], 'never');
+    assert.equal(listingDefaults?.['editor.wordWrap'], 'off');
+    assert.equal(listingDefaults?.['editor.tabSize'], 8);
+    assert.equal(listingDefaults?.['editor.insertSpaces'], true);
+
+    const listingGrammarPath = path.join(ROOT_DIR, 'syntaxes', 'casl2-listing.tmLanguage.json');
+    const listingGrammar = JSON.parse(fs.readFileSync(listingGrammarPath, 'utf8')) as TmGrammar;
+    assert.equal(listingGrammar.scopeName, 'source.casl2-listing');
+    const listingRules = collectLeafRules(listingGrammar);
+    for (const rule of listingRules) {
+      assert.doesNotThrow(() => new RegExp(rule.match!));
+    }
+    const listingRowRegex = new RegExp(listingGrammar.repository['listing-row'].match!);
+    assert.ok(listingRowRegex.test('   2 0000 1210 000F          LAD     GR1,#000F'));
+    assert.ok(listingRowRegex.test('   5 0004 8100               RET'));
+    assert.ok(listingRowRegex.test('   6 0006 004F'));
+    assert.ok(listingRowRegex.test('   1 0000            TEST    START'));
     assert.ok(pkg.contributes.commands.some((c) => c.command === 'casl2.acceptSuggestionAndAlign'));
     assert.ok(pkg.contributes.commands.some((c) => c.command === 'casl2.run'));
     assert.ok(pkg.contributes.commands.some((c) => c.command === 'casl2.runInteractive'));

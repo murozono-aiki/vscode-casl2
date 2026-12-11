@@ -127,16 +127,26 @@ describe('Phase 2C: Web バンドル互換性・サンドボックス検証', ()
         constructor(public implementation: unknown) {}
       },
       Uri: {
+        from: (c: { scheme: string; path?: string }) => ({
+          scheme: c.scheme,
+          path: c.path ?? '',
+          fsPath: c.path ?? '',
+          toString: () => `${c.scheme}:${c.path ?? ''}`,
+        }),
         parse: (s: string) => ({
           scheme: s.split(':')[0] ?? 'vscode-vfs',
+          path: s,
           fsPath: s,
+          with: () => ({ scheme: 'vscode-vfs', path: s, fsPath: s, toString: () => s }),
           toString: () => s,
         }),
-        file: (p: string) => ({ scheme: 'file', fsPath: p, toString: () => `file://${p}` }),
+        file: (p: string) => ({ scheme: 'file', path: p, fsPath: p, toString: () => `file://${p}` }),
       },
+      ViewColumn: { Beside: -2 },
       workspace: {
         workspaceFolders: [],
         textDocuments: [],
+        registerTextDocumentContentProvider: () => ({ dispose: () => undefined }),
         onDidOpenTextDocument: () => ({ dispose: () => undefined }),
         onDidChangeTextDocument: () => ({ dispose: () => undefined }),
         onDidCloseTextDocument: () => ({ dispose: () => undefined }),
@@ -188,6 +198,7 @@ describe('Phase 2C: Web バンドル互換性・サンドボックス検証', ()
         registerFoldingRangeProvider: () => ({ dispose: () => undefined }),
         registerDocumentFormattingEditProvider: () => ({ dispose: () => undefined }),
         registerDocumentRangeFormattingEditProvider: () => ({ dispose: () => undefined }),
+        setTextDocumentLanguage: async (doc: unknown) => doc,
       },
       commands: {
         registerCommand: () => ({ dispose: () => undefined }),
@@ -203,6 +214,7 @@ describe('Phase 2C: Web バンドル互換性・サンドボックス検証', ()
           return { dispose: () => undefined };
         },
         startDebugging: async () => true,
+        onDidStartDebugSession: () => ({ dispose: () => undefined }),
       },
     };
 

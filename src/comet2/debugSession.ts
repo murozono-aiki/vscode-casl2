@@ -22,7 +22,6 @@ import {
   Comet2VM,
   DEFAULT_MAX_STEPS,
   DEFAULT_UNINITIALIZED_FILL,
-  OS_HALT_ADDRESS,
 } from './vm';
 
 export interface DapBaseMessage {
@@ -986,7 +985,7 @@ export class Casl2DebugSession {
     await this.vm.step(io);
 
     if (opcode === COMET2_OPCODES.CALL) {
-      if (this.vm.status === 'running' || this.vm.pr !== OS_HALT_ADDRESS) {
+      if (this.vm.status === 'running') {
         const calleeName = this.findSymbolNameAt(this.vm.pr) ?? `#${formatHex4(this.vm.pr)}`;
         this.callFrames.push({
           name: calleeName,
@@ -995,7 +994,7 @@ export class Casl2DebugSession {
         });
       }
     } else if (opcode === COMET2_OPCODES.RET) {
-      if (this.callFrames.length > 1) {
+      if (this.vm.status === 'running' && this.callFrames.length > 1) {
         this.callFrames.pop();
       }
     }
@@ -1168,6 +1167,11 @@ export class Casl2DebugSession {
           break;
         }
 
+        if (this.vm.stepCount >= this.maxSteps) {
+          this.vm.status = 'maxSteps';
+          break;
+        }
+
         await this.executeOneMachineStep(io);
         iter += 1;
         if ((iter & 0xff) === 0) {
@@ -1211,6 +1215,10 @@ export class Casl2DebugSession {
         if (this.callFrames.length <= targetDepth) {
           break;
         }
+        if (this.vm.stepCount >= this.maxSteps) {
+          this.vm.status = 'maxSteps';
+          break;
+        }
         iter += 1;
         if ((iter & 0xff) === 0) {
           await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -1243,6 +1251,10 @@ export class Casl2DebugSession {
         if (this.vm.hasBreakpointAt(this.vm.pr)) {
           this.finishWithVmStatus('breakpoint');
           return;
+        }
+        if (this.vm.stepCount >= this.maxSteps) {
+          this.vm.status = 'maxSteps';
+          break;
         }
         iter += 1;
         if ((iter & 0xff) === 0) {

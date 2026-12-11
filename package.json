@@ -2,7 +2,7 @@
   "name": "vscode-casl2",
   "displayName": "IPA CASL2 & COMET2 Studio",
   "description": "基本情報技術者試験（FE）のCASL2/COMET2仕様に準拠した編集支援（ハイライト・補完・シグネチャ・整形・診断）からCOMET2実行・対話シミュレータ・DAPデバッグ・Web版VS Codeまでを統合提供する拡張機能です。",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "publisher": "riyoddoo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -65,6 +65,17 @@
           ".casl2"
         ],
         "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "casl2-listing",
+        "aliases": [
+          "CASL2 Listing",
+          "casl2-listing"
+        ],
+        "extensions": [
+          ".casl2lst",
+          ".caslst"
+        ]
       }
     ],
     "grammars": [
@@ -72,6 +83,11 @@
         "language": "casl2",
         "scopeName": "source.casl2",
         "path": "./syntaxes/casl2.tmLanguage.json"
+      },
+      {
+        "language": "casl2-listing",
+        "scopeName": "source.casl2-listing",
+        "path": "./syntaxes/casl2-listing.tmLanguage.json"
       }
     ],
     "commands": [
@@ -332,6 +348,11 @@
           "minimum": 1,
           "maximum": 1024,
           "description": "対話型シミュレータの du / st コマンドで語数省略時に表示する既定の行数（1行8語、既定 5行 = 40語）を指定します。"
+        },
+        "casl2.debug.showAssembleListingOnStart": {
+          "type": "boolean",
+          "default": true,
+          "description": "CASL2 デバッグの開始時に、アセンブル詳細リスト（アドレス・機械語ワード・シンボル一覧）を隣のペインへ自動表示します。"
         }
       }
     },
@@ -340,6 +361,14 @@
         "editor.tabSize": 8,
         "editor.insertSpaces": true,
         "editor.detectIndentation": false,
+        "editor.colorDecorators": false,
+        "editor.defaultColorDecorators": "never"
+      },
+      "[casl2-listing]": {
+        "editor.tabSize": 8,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false,
+        "editor.wordWrap": "off",
         "editor.colorDecorators": false,
         "editor.defaultColorDecorators": "never"
       }

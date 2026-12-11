@@ -18,6 +18,7 @@ import {
 import { AlignmentConfig } from './casl2/types';
 import { validateCasl2Document } from './casl2/validator';
 import { assembleCasl2, formatAssembleListing } from './comet2/assembler';
+import { normalizePathKey } from './comet2/debugSession';
 import { Comet2Pseudoterminal, Comet2TerminalMode } from './comet2Terminal';
 import {
   loadAlignmentConfig,
@@ -32,6 +33,93 @@ import {
 import { MESSAGES } from './messages';
 
 const CASL2_SELECTOR: vscode.DocumentSelector = { language: 'casl2' };
+const CASL2_LISTING_SCHEME = 'casl2-listing';
+
+class Casl2ListingContentProvider implements vscode.TextDocumentContentProvider {
+  private readonly onDidChangeEmitter = new vscode.EventEmitter<vscode.Uri>();
+  public readonly onDidChange: vscode.Event<vscode.Uri> = this.onDidChangeEmitter.event;
+  private readonly contents = new Map<string, string>();
+
+  public getListingUri(fileName: string): vscode.Uri {
+    const base = getBaseName(fileName).replace(/\.[^/.]+$/, '') || 'program';
+    return vscode.Uri.from({
+      scheme: CASL2_LISTING_SCHEME,
+      path: `/${base}.casl2lst`,
+    });
+  }
+
+  public updateListing(fileName: string, content: string): vscode.Uri {
+    const uri = this.getListingUri(fileName);
+    this.contents.set(uri.toString(), content);
+    this.onDidChangeEmitter.fire(uri);
+    return uri;
+  }
+
+  public provideTextDocumentContent(uri: vscode.Uri): string {
+    return this.contents.get(uri.toString()) ?? '';
+  }
+
+  public dispose(): void {
+    this.onDidChangeEmitter.dispose();
+  }
+}
+
+function isUriString(value: string): boolean {
+  return /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value) && !/^[a-zA-Z]:[\\/]/.test(value);
+}
+
+function resolveRemoteBaseUri(folder?: vscode.WorkspaceFolder): vscode.Uri | undefined {
+  if (folder && folder.uri.scheme !== 'file') {
+    return folder.uri;
+  }
+  const activeUri = vscode.window.activeTextEditor?.document.uri;
+  if (activeUri && activeUri.scheme !== 'file') {
+    return activeUri;
+  }
+  return vscode.workspace.workspaceFolders?.find((f) => f.uri.scheme !== 'file')?.uri;
+}
+
+async function readCasl2ProgramForListing(
+  programPath: string,
+  workspaceFolder?: vscode.WorkspaceFolder
+): Promise<{ text: string; fileName: string; uri?: vscode.Uri } | null> {
+  const targetKey = normalizePathKey(programPath);
+  const openDoc = vscode.workspace.textDocuments.find(
+    (doc) =>
+      doc.uri.toString() === programPath ||
+      normalizePathKey(doc.uri.fsPath) === targetKey ||
+      normalizePathKey(doc.uri.path) === targetKey
+  );
+  if (openDoc) {
+    const fileName = openDoc.isUntitled
+      ? 'untitled.cas'
+      : getBaseName(openDoc.fileName || openDoc.uri.toString());
+    return { text: openDoc.getText(), fileName, uri: openDoc.uri };
+  }
+
+  let uri: vscode.Uri;
+  if (isUriString(programPath)) {
+    uri = vscode.Uri.parse(programPath);
+  } else if (programPath.startsWith('/')) {
+    const remoteBase = resolveRemoteBaseUri(workspaceFolder);
+    uri = remoteBase
+      ? remoteBase.with({ path: programPath })
+      : vscode.Uri.file(programPath);
+  } else {
+    uri = vscode.Uri.file(programPath);
+  }
+
+  try {
+    const raw = await vscode.workspace.fs.readFile(uri);
+    return {
+      text: new TextDecoder('utf-8').decode(raw),
+      fileName: getBaseName(programPath),
+      uri,
+    };
+  } catch {
+    return null;
+  }
+}
 
 function getBaseName(pathOrUri: string): string {
   const withoutQuery = pathOrUri.split(/[?#]/)[0] ?? '';
@@ -834,6 +922,28 @@ export function activate(context: vscode.ExtensionContext): void {
     );
   });
 
+  const listingProvider = new Casl2ListingContentProvider();
+  const listingProviderRegistration = vscode.workspace.registerTextDocumentContentProvider(
+    CASL2_LISTING_SCHEME,
+    listingProvider
+  );
+
+  const showAssembleListingDocument = async (
+    fileName: string,
+    listingText: string,
+    showOptions: vscode.TextDocumentShowOptions
+  ): Promise<void> => {
+    const uri = listingProvider.updateListing(fileName, listingText);
+    let doc = await vscode.workspace.openTextDocument(uri);
+    if (
+      doc.languageId !== 'casl2-listing' &&
+      typeof vscode.languages.setTextDocumentLanguage === 'function'
+    ) {
+      doc = await vscode.languages.setTextDocumentLanguage(doc, 'casl2-listing');
+    }
+    await vscode.window.showTextDocument(doc, showOptions);
+  };
+
   const assembleListingCmd = vscode.commands.registerCommand('casl2.assembleListing', async () => {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.languageId !== 'casl2') {
@@ -859,12 +969,59 @@ export function activate(context: vscode.ExtensionContext): void {
       return;
     }
 
-    const listingText = formatAssembleListing(program, fileName);
-    const doc = await vscode.workspace.openTextDocument({
-      language: 'plaintext',
-      content: listingText,
+    const alignCfg = loadAlignmentConfig(editor.document.uri, outputChannel, editor.options);
+    const listingText = formatAssembleListing(program, fileName, {
+      alignmentConfig: alignCfg,
     });
-    await vscode.window.showTextDocument(doc, { preview: false });
+    await showAssembleListingDocument(fileName, listingText, { preview: false });
+  });
+
+  const debugStartListener = vscode.debug.onDidStartDebugSession(async (session) => {
+    if (session.type !== 'casl2') {
+      return;
+    }
+    const programPath =
+      typeof session.configuration?.program === 'string'
+        ? session.configuration.program
+        : undefined;
+    if (!programPath) {
+      return;
+    }
+    const source = await readCasl2ProgramForListing(programPath, session.workspaceFolder);
+    if (!source) {
+      return;
+    }
+    const scopeUri = source.uri ?? session.workspaceFolder?.uri;
+    const showOnStart = vscode.workspace
+      .getConfiguration('casl2', scopeUri)
+      .get<boolean>('debug.showAssembleListingOnStart', true);
+    if (!showOnStart) {
+      return;
+    }
+
+    const configLabelScope =
+      session.configuration?.labelScope === 'local' ||
+      session.configuration?.labelScope === 'global'
+        ? session.configuration.labelScope
+        : loadLabelScope(scopeUri);
+    const program = assembleCasl2(source.text, { labelScope: configLabelScope });
+    if (program.errors.length > 0) {
+      return;
+    }
+
+    const alignCfg = loadAlignmentConfig(scopeUri, outputChannel);
+    const listingText = formatAssembleListing(program, source.fileName, {
+      alignmentConfig: alignCfg,
+    });
+    const listingUri = listingProvider.getListingUri(source.fileName);
+    const existingEditor = vscode.window.visibleTextEditors.find(
+      (e) => e.document.uri.toString() === listingUri.toString()
+    );
+    await showAssembleListingDocument(source.fileName, listingText, {
+      viewColumn: existingEditor?.viewColumn ?? vscode.ViewColumn.Beside,
+      preserveFocus: true,
+      preview: true,
+    });
   });
 
   context.subscriptions.push(
@@ -896,7 +1053,10 @@ export function activate(context: vscode.ExtensionContext): void {
     debugCmd,
     debugConfigProvider,
     debugAdapterFactory,
-    assembleListingCmd
+    listingProvider,
+    listingProviderRegistration,
+    assembleListingCmd,
+    debugStartListener
   );
 }
 

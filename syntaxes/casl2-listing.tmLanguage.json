@@ -1,0 +1,59 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "CASL2 Listing",
+  "scopeName": "source.casl2-listing",
+  "patterns": [
+    { "include": "#title-header" },
+    { "include": "#column-header" },
+    { "include": "#symbols-header" },
+    { "include": "#defined-symbol-row" },
+    { "include": "#listing-row" },
+    { "include": "#comment-continuation" }
+  ],
+  "repository": {
+    "title-header": {
+      "match": "^(CASL LISTING)\\s+(.*)$",
+      "captures": {
+        "1": { "name": "markup.heading.title.casl2-listing" },
+        "2": { "name": "entity.name.section.file.casl2-listing" }
+      }
+    },
+    "column-header": {
+      "name": "markup.heading.columns.casl2-listing",
+      "match": "^LINE\\s+ADDR\\s+WORDS\\s+SOURCE$"
+    },
+    "symbols-header": {
+      "name": "markup.heading.symbols.casl2-listing",
+      "match": "^DEFINED SYMBOLS$"
+    },
+    "defined-symbol-row": {
+      "match": "^(.+?):([0-9]+):\\s+([0-9A-F]{4})\\s+([A-Z][A-Z0-9]*)(?:\\s+(\\[unit [0-9]+\\]))?$",
+      "captures": {
+        "1": { "name": "entity.name.section.file.casl2-listing" },
+        "2": { "name": "constant.numeric.line-number.casl2-listing" },
+        "3": { "name": "constant.numeric.address.casl2-listing" },
+        "4": { "name": "entity.name.function.label.casl2" },
+        "5": { "name": "comment.block.scope.casl2-listing" }
+      }
+    },
+    "listing-row": {
+      "match": "^([ 0-9]{4}) ([0-9A-F]{4}) ([0-9A-F]{4} [0-9A-F]{4}|[0-9A-F]{4} {0,5}| {9})(?:  (.*))?$",
+      "captures": {
+        "1": { "name": "constant.numeric.line-number.casl2-listing" },
+        "2": { "name": "constant.numeric.address.casl2-listing" },
+        "3": { "name": "constant.numeric.hex.words.casl2-listing" },
+        "4": {
+          "patterns": [
+            { "include": "source.casl2" }
+          ]
+        }
+      }
+    },
+    "comment-continuation": {
+      "match": "^\\s+(;.*)$",
+      "captures": {
+        "1": { "name": "comment.line.semicolon.casl2" }
+      }
+    }
+  }
+}
