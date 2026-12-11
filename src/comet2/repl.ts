@@ -8,6 +8,8 @@ export interface ReplCommandResult {
   readonly shouldQuit: boolean;
 }
 
+export const DEFAULT_DUMP_LINES = 5;
+
 export interface ReplOptions {
   readonly defaultDumpLines?: number;
 }
@@ -26,7 +28,9 @@ export class Comet2Repl {
   ) {
     const rawLines = options?.defaultDumpLines;
     const dumpLines =
-      rawLines !== undefined && Number.isInteger(rawLines) && rawLines >= 1 ? rawLines : 16;
+      rawLines !== undefined && Number.isInteger(rawLines) && rawLines >= 1
+        ? rawLines
+        : DEFAULT_DUMP_LINES;
     this.defaultDumpWords = dumpLines * 8;
 
     if (program) {
@@ -102,17 +106,21 @@ export class Comet2Repl {
           lines.push(`プログラムは正常終了しました (総実行ステップ数: ${this.vm.stepCount})。`);
         } else if (stopReason === 'breakpoint') {
           lines.push(`ブレークポイント #${formatHex4(this.vm.pr)} で停止しました。`);
+          lines.push('');
           lines.push(...this.vm.formatRegisters());
         } else if (stopReason === 'maxSteps') {
           lines.push(
             `最大実行ステップ数に達したため停止しました (ステップ数: ${this.vm.stepCount})。`
           );
+          lines.push('');
           lines.push(...this.vm.formatRegisters());
         } else if (stopReason === 'illegalInstruction') {
           lines.push(`不正な命令語が検出されたため停止しました (PR=#${formatHex4(this.vm.pr)})。`);
+          lines.push('');
           lines.push(...this.vm.formatRegisters());
         } else if (stopReason === 'interrupted') {
           lines.push(`実行が中断されました (PR=#${formatHex4(this.vm.pr)})。`);
+          lines.push('');
           lines.push(...this.vm.formatRegisters());
         }
         return { outputLines: lines, shouldQuit: false };
@@ -149,6 +157,7 @@ export class Comet2Repl {
             break;
           }
         }
+        lines.push('');
         lines.push(...this.vm.formatRegisters());
         return { outputLines: lines, shouldQuit: false };
       }

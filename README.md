@@ -13,7 +13,7 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
    - 単一引用符 `'` の自動閉じおよび単語境界定義
 2. **シンタックスハイライト**
    - 機械語命令（28命令）、アセンブラ命令／擬似命令（`START`, `END`, `DS`, `DC`）、マクロ命令（`IN`, `OUT`, `RPUSH`, `RPOP`）の強調表示
-   - 汎用レジスタ（`GR0`〜`GR7`）、10進／16進（`#`）・文字（`'...'`）定数、リテラル接頭辞 `=`、ラベル、注釈（`;`）の識別
+   - 汎用レジスタ（`GR0`〜`GR7`）、10進／16進（`#`）・文字（`'...'`）定数、リテラル接頭辞 `=`、ラベル、注釈（`;`）の識別（`#0000` や `#FF00` 等の 16 進数に対する VS Code カラー装飾は `[casl2]` 既定設定で自動抑止）
    - 閉じられていない文字列リテラル（例: `'ABC`）の警告ハイライト
 3. **コードスニペット（VS Code「インデントの選択」連動）**
    - `start`（`START`〜`RET`〜`END`）、`sub`（`RPUSH`/`RPOP` 付きサブルーチン）、`rpush`、`in`、`out`、`io`、`dc`、`dcs`、`ds`、`cmp`、`cpl`、`loop`、`call`
@@ -91,7 +91,7 @@ IPA 基本情報技術者試験（FE）の **CASL2** 仕様に準拠した Visua
 | `casl2.assembler.labelScope` | `"global" \| "local"` | `"global"` | ラベル名前空間（`"global"`: ファイル全体共通 / `"local"`: `START`〜`END` 単位） |
 | `casl2.comet2.uninitializedFill` | `"zero" \| "ones" \| "random" \| "randomNonZero"` | `"zero"` | 未指定レジスタ・フラグ・`DS` 領域・未使用メモリの初期値（`0` / `FFFF` / 疑似乱数 / 非ゼロ疑似乱数＋`OF=1` 固定） |
 | `casl2.comet2.maxSteps` | `integer` | `100000` | 連続実行時の無限ループ防止用最大ステップ数 |
-| `casl2.comet2.dumpLines` | `integer` | `16` | `du` / `st` コマンドで語数省略時に表示する既定の行数（1行8語、16行 = 128語） |
+| `casl2.comet2.dumpLines` | `integer` | `5` | `du` / `st` コマンドで語数省略時に表示する既定の行数（1行8語、5行 = 40語） |
 
 > [!TIP]
 > **スペース／タブおよびタブ幅の切り替え（インデントの選択）**  

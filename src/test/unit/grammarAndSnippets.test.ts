@@ -199,6 +199,7 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
         configuration: {
           properties: Record<string, { default: unknown; enum?: unknown[] }>;
         };
+        configurationDefaults?: Record<string, Record<string, unknown>>;
       };
     };
     assert.equal(pkg.displayName, 'IPA CASL2 & COMET2 Studio');
@@ -232,7 +233,15 @@ describe('TextMate 文法・スニペット・マニフェスト検証', () => {
     );
     assert.equal(
       pkg.contributes.configuration.properties['casl2.comet2.dumpLines'].default,
-      16
+      5
+    );
+    assert.equal(
+      pkg.contributes.configurationDefaults?.['[casl2]']?.['editor.colorDecorators'],
+      false
+    );
+    assert.equal(
+      pkg.contributes.configurationDefaults?.['[casl2]']?.['editor.defaultColorDecorators'],
+      'never'
     );
     assert.ok(pkg.contributes.commands.some((c) => c.command === 'casl2.run'));
     assert.ok(pkg.contributes.commands.some((c) => c.command === 'casl2.runInteractive'));

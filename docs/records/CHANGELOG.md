@@ -5,6 +5,26 @@
 
 ---
 
+## [1.1.1] - 2026-12-11 (表示視認性改善・既定ダンプ行数見直し)
+
+### 追加・変更内容
+- `[casl2]` の `configurationDefaults` に `"editor.colorDecorators": false` および `"editor.defaultColorDecorators": "never"` を追加し、CASL2 の 16 進数表記（`#0000` / `#FF00` 等）に対する VS Code のカラーデコレータ表示を抑止（`package.json`）
+- 対話型 COMET2 シミュレータ `Comet2Repl` の `s` / `step` および `r` / `run`（停止時レジスタ出力あり）において、`formatRegisters()` 出力の直前に空行を挿入するよう変更（`src/comet2/repl.ts`）
+- `casl2.comet2.dumpLines` の既定値（および設定フォールバック値・`Comet2VM.formatMemoryDump` 既定語数）を `16` 行（128 語）から `5` 行（40 語）へ変更（`package.json`, `src/comet2/repl.ts`, `src/comet2/vm.ts`, `src/config.ts`）
+- バージョンを `1.1.1` へ更新（`package.json`, `package-lock.json`）
+
+#### ADR-014: 16進数カラー装飾の抑止・COMET2 出力空行分離・`dumpLines` 既定値 5 行化
+- **背景**:
+  1. VS Code 標準のデフォルトカラーデコレータが CASL2 の `#0000`・`#FF00` 等の 16 進定数を CSS の `#RGBA` / `#RGB` カラーとして誤検出し、エディタ上に色チップが表示されてしまう問題があった。
+  2. VS Code 下部の統合ターミナル上で `comet>` を実行する場合、標準ペインは表示行数が限られるため、`du` / `st` の既定 16 行（128 語）出力は上方向へ流れやすく、また `s` / `r` 実行直後のレジスタ表示ブロックが `OUT` 出力やコマンド入力行と隣接して視認しづらかった。
+- **決定**:
+  1. `package.json` の `contributes.configurationDefaults["[casl2]"]` に `editor.colorDecorators: false` と `editor.defaultColorDecorators: "never"` を設定し、他言語のカラーピッカー設定へ影響を与えずに CASL2 ファイルのみで 16 進カラー装飾を確実に抑止する。
+  2. `Comet2Repl` の `s` / `step` および `r` / `run`（レジスタブロックを出力する停止時）で `formatRegisters()` の直前に空行（`''`）を 1 行挿入する。単独の `p` / `print` や `j` / `jump` は従来どおり余分な先頭空行を付けずコンパクトに保つ。
+  3. `casl2.comet2.dumpLines` の既定値を `5` 行（40 語）へ変更し、画面下ターミナルでもヘッダや前後のレジスタ情報とあわせて一覧できる分量に最適化する。
+- **影響・利点**: CASL2 コード記述時の不要なカラー表示ノイズを解消し、統合ターミナル上でのステップ実行・メモリダンプの視認性が向上した。
+
+---
+
 ## [1.1.0] - 2026-12-04 (Phase 2A〜2C・IDE機能・表示名刷新)
 
 ### 追加・変更内容 (表示名刷新・バージョニング)

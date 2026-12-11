@@ -506,4 +506,31 @@ suite('CASL2 VS Code Extension Integration Tests', () => {
     await vscode.workspace.applyEdit(renameEdit);
     assert.ok(editor.document.getText().includes('NUM     DC      5'));
   });
+
+  test('casl2 ファイルでは 16進数表記に対する VS Code カラーデコレータが無効化されていること', async () => {
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'casl2',
+      content: [
+        'MAIN    START',
+        '        AND     GR1,=#FF00',
+        '        AND     GR1,=#00FF',
+        '        LAD     GR2,#0000',
+        '        LAD     GR3,#FFFF',
+        '        LAD     GR4,#ABC',
+        '        RET',
+        '        END',
+      ].join('\n'),
+    });
+    await vscode.window.showTextDocument(doc);
+
+    const editorCfg = vscode.workspace.getConfiguration('editor', doc);
+    assert.equal(editorCfg.get('colorDecorators'), false);
+    assert.equal(editorCfg.get('defaultColorDecorators'), 'never');
+
+    const colors = await vscode.commands.executeCommand<vscode.ColorInformation[]>(
+      'vscode.executeDocumentColorProvider',
+      doc.uri
+    );
+    assert.equal((colors ?? []).length, 0);
+  });
 });

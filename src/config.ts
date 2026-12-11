@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { normalizeAlignmentConfig } from './casl2/formatter';
 import { AlignmentConfig, LabelScope, UninitializedFill } from './casl2/types';
+import { DEFAULT_DUMP_LINES } from './comet2/repl';
 import { DEFAULT_MAX_STEPS } from './comet2/vm';
 
 export interface EditorIndentOptions {
@@ -110,7 +111,7 @@ export function loadComet2Config(
   }
 
   const rawDumpLines = cfg.get<number>('comet2.dumpLines');
-  let dumpLines = 16;
+  let dumpLines = DEFAULT_DUMP_LINES;
   if (
     typeof rawDumpLines === 'number' &&
     Number.isInteger(rawDumpLines) &&
@@ -120,7 +121,7 @@ export function loadComet2Config(
     dumpLines = rawDumpLines;
   } else if (rawDumpLines !== undefined && outputChannel) {
     outputChannel.appendLine(
-      `[設定警告] casl2.comet2.dumpLines の値 (${String(rawDumpLines)}) が不正なため、16 を使用します。`
+      `[設定警告] casl2.comet2.dumpLines の値 (${String(rawDumpLines)}) が不正なため、${DEFAULT_DUMP_LINES} を使用します。`
     );
   }
 

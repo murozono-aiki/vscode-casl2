@@ -61,7 +61,8 @@
 - **リテラル・文字コード**: リテラルから生成される `DC` 語は `END` 直前にまとめて配置。文字定数および `IN`/`OUT`（`SVC 1`/`2`）は JIS X 0201（`0x20`〜`0x7E`, `0xA1`〜`0xDF`）を使用。
 - **ラベルスコープ（`casl2.assembler.labelScope`）**: 既定値 `"global"`（ファイル全体単一名前空間）に加え、プログラム単位の `"local"`（`START`〜`END` ごとに局所名前空間を分離し、`START` ラベルのみ大域参照可）を切替可能。
 - **未指定領域・レジスタ初期値（`casl2.comet2.uninitializedFill`）**: プログラム開始時の `GR0`〜`GR7`・`FR`・`DS` 領域・未使用メモリを `"zero"`（`#0000`, 既定）、`"ones"`（`#FFFF`）、`"random"`（疑似乱数 `#0000`〜`#FFFF`）、`"randomNonZero"`（コントロールされた乱数: `OF=1` 固定、`SF`/`ZF` ランダム、レジスタ・メモリは `#0000` を除いた `#0001`〜`#FFFF`）から選択可能。
-- **対話型コマンド（`comet>`）**: `r`/`run`, `s`/`step [N]`, `b`/`break`, `i`/`info`, `d`/`delete`, `p`/`print`（`FR ... <OSZ>` 表示）, `du`/`dump [ADDR [N]]`（既定行数は `casl2.comet2.dumpLines` 既定 `16` × 8 語 = 128 語、語数指定時はアドレス指定必須）, `st`/`stack [N]`, `j`/`jump`, `m`/`memory`, `di`/`disasm`, `h`/`help`, `q`/`quit`。
+- **対話型コマンド（`comet>`）**: `r`/`run`, `s`/`step [N]`, `b`/`break`, `i`/`info`, `d`/`delete`, `p`/`print`（`FR ... <OSZ>` 表示）, `du`/`dump [ADDR [N]]`（既定行数は `casl2.comet2.dumpLines` 既定 `5` × 8 語 = 40 語、語数指定時はアドレス指定必須）, `st`/`stack [N]`, `j`/`jump`, `m`/`memory`, `di`/`disasm`, `h`/`help`, `q`/`quit`。`s`/`step` および `r`/`run` の停止時レジスタ出力では、視認性のためレジスタ表示直前に空行を挿入する。
+- **16進数カラー装飾の抑止**: `[casl2]` の `configurationDefaults` で `editor.colorDecorators: false` および `editor.defaultColorDecorators: "never"` を指定し、`#0000` や `#FF00` 等の 16 進定数に対する VS Code のカラーピッカー／色チップ表示を抑止する。
 
 ### 1.7 Phase 2B DAP デバッガ仕様（`src/comet2/debugSession.ts`, `src/debugAdapter.ts`）
 - **起動構成 (`type: "casl2"`)**: `program`、`stopOnEntry`、`labelScope`、`uninitializedFill`、`maxSteps`、`dumpLines` をサポート（未指定時はワークスペース／ユーザー設定から補完）。エディタタイトルメニューまたは `F5` から即時起動可能。

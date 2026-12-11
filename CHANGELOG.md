@@ -2,6 +2,15 @@
 
 この拡張機能のリリース履歴です。詳細な設計決定記録（ADR）や開発ドキュメントは [GitHub リポジトリ](https://github.com/murozono-aiki/vscode-casl2) の `docs/records/CHANGELOG.md` を参照してください。
 
+## [1.1.1] - 2026-12-11
+
+### Changed
+- 対話型 COMET2 シミュレータ (`comet>`) の `s`（ステップ実行）および `r`（連続実行の停止時）でレジスタ状態を表示する直前に空行を挿入し、`OUT` 出力やコマンドプロンプトとの視認性を向上
+- `casl2.comet2.dumpLines` の既定値を `16` 行（128 語）から `5` 行（40 語）へ変更し、画面下の統合ターミナルの標準的な表示行数でも `du` / `st` 出力が収まりやすいよう調整
+
+### Fixed
+- CASL2 ファイル（`[casl2]`）において `#0000` や `#FF00` 等の 16 進数定数が VS Code の CSS カラー表現として誤認識され色見本（カラーデコレータ）が表示される問題を、`configurationDefaults`（`editor.colorDecorators: false` / `editor.defaultColorDecorators: "never"`）により抑止
+
 ## [1.1.0] - 2026-12-04
 
 ### Changed

@@ -24,10 +24,11 @@ describe('Comet2Repl (対話型 COMET2 コマンド)', () => {
       writeLine: () => undefined,
     };
 
-    // s (step 1) -> レジスタ出力付き
+    // s (step 1) -> 空行＋レジスタ出力付き
     const s1 = await repl.executeCommand('s', io);
     assert.equal(vm.gr[1], 10);
-    assert.ok(s1.outputLines.some((l) => l.startsWith('PR  #0002')));
+    assert.equal(s1.outputLines[0], '');
+    assert.ok(s1.outputLines[1].startsWith('PR  #0002'));
 
     // b #0004 (ADDA の位置) & i
     const b1 = await repl.executeCommand('b #0004', io);
@@ -35,9 +36,11 @@ describe('Comet2Repl (対話型 COMET2 コマンド)', () => {
     const info = await repl.executeCommand('i', io);
     assert.ok(info.outputLines[0].includes('#1: #0004'));
 
-    // r -> ブレークポイント #0004 で停止
+    // r -> ブレークポイント #0004 で停止（停止メッセージ後に空行＋レジスタ表示）
     const run1 = await repl.executeCommand('r', io);
     assert.ok(run1.outputLines[0].includes('#0004'));
+    assert.equal(run1.outputLines[1], '');
+    assert.ok(run1.outputLines[2].startsWith('PR  #0004'));
     assert.equal(vm.gr[2], 20);
 
     // d (全削除) & r -> 最後まで完了
@@ -50,10 +53,10 @@ describe('Comet2Repl (対話型 COMET2 コマンド)', () => {
     await repl.executeCommand('m #0100 #ABCD', io);
     const du = await repl.executeCommand('du #0100', io);
     assert.ok(du.outputLines[0].includes('0100: ABCD'));
-    assert.equal(du.outputLines.length, 16); // 16行 * 8語 = 128語
+    assert.equal(du.outputLines.length, 5); // 既定 5行 * 8語 = 40語
 
     const st = await repl.executeCommand('st', io);
-    assert.equal(st.outputLines.length, 16);
+    assert.equal(st.outputLines.length, 5);
 
     const di = await repl.executeCommand('di #0000', io);
     assert.ok(di.outputLines[0].includes('LAD'));
@@ -62,11 +65,12 @@ describe('Comet2Repl (対話型 COMET2 コマンド)', () => {
     assert.ok(j.outputLines[0].includes('#0000'));
 
     const p = await repl.executeCommand('p', io);
+    assert.ok(p.outputLines[0].startsWith('PR  '));
     assert.ok(p.outputLines.some((l) => l.startsWith('GR0')));
     assert.ok(p.outputLines.some((l) => l.includes('<OSZ>')));
 
     const duDefault = await repl.executeCommand('du', io);
-    assert.equal(duDefault.outputLines.length, 16);
+    assert.equal(duDefault.outputLines.length, 5);
 
     const duExplicit = await repl.executeCommand('du #0010 10', io);
     assert.equal(duExplicit.outputLines.length, 2);
@@ -93,5 +97,47 @@ describe('Comet2Repl (対話型 COMET2 コマンド)', () => {
 
     const q = await repl.executeCommand('q', io);
     assert.equal(q.shouldQuit, true);
+  });
+
+  it('s / r の print (レジスタ表示) の直前に空行が挿入されること', async () => {
+    const outSrc = [
+      'MAIN    START',
+      '        OUT     MSG,LEN',
+      '        RET',
+      "MSG     DC      'HI'",
+      'LEN     DC      2',
+      '        END',
+    ].join('\n');
+
+    const outProg = assembleCasl2(outSrc);
+    const outVm = new Comet2VM(outProg);
+    const outRepl = new Comet2Repl(outVm, outProg);
+    const outputs: string[] = [];
+    const io: Comet2IO = {
+      readLine: async () => null,
+      writeLine: (text) => outputs.push(text),
+    };
+
+    // OUT (マクロ展開で7命令: PUSH, PUSH, LAD, LAD, SVC, POP, POP) を含むステップ実行後のレジスタ表示前に空行があること
+    const sOut = await outRepl.executeCommand('s 7', io);
+    assert.deepEqual(outputs, ['HI']);
+    assert.equal(sOut.outputLines[0], '');
+    assert.ok(sOut.outputLines[1].startsWith('PR  '));
+
+    // RET により halted 到達時も完了メッセージとレジスタ表示の間に空行があること
+    const sHalt = await outRepl.executeCommand('s', io);
+    assert.ok(sHalt.outputLines[0].includes('正常終了'));
+    assert.equal(sHalt.outputLines[1], '');
+    assert.ok(sHalt.outputLines[2].startsWith('PR  '));
+
+    // r で maxSteps 停止した場合もレジスタ表示前に空行があること
+    const loopSrc = ['MAIN    START', 'LOOP    JUMP    LOOP', '        END'].join('\n');
+    const loopProg = assembleCasl2(loopSrc);
+    const loopVm = new Comet2VM(loopProg, { maxSteps: 10 });
+    const loopRepl = new Comet2Repl(loopVm, loopProg);
+    const rMax = await loopRepl.executeCommand('r', io);
+    assert.ok(rMax.outputLines[0].includes('最大実行ステップ数'));
+    assert.equal(rMax.outputLines[1], '');
+    assert.ok(rMax.outputLines[2].startsWith('PR  '));
   });
 });

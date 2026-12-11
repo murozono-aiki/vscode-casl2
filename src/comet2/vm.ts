@@ -598,7 +598,7 @@ export class Comet2VM {
   /**
    * `du` / `st` コマンド向けのメモリダンプ文字列を生成する（1行8語）。
    */
-  public formatMemoryDump(startAddress: number, wordCount = 128): string[] {
+  public formatMemoryDump(startAddress: number, wordCount = 40): string[] {
     const lines: string[] = [];
     const base = startAddress & 0xffff;
     const cols = 8;
