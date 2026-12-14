@@ -2,6 +2,11 @@
 
 この拡張機能のリリース履歴です。詳細な設計決定記録（ADR）や開発ドキュメントは [GitHub リポジトリ](https://github.com/murozono-aiki/vscode-casl2) の `docs/records/CHANGELOG.md` を参照してください。
 
+## [1.3.1] - 2026-12-14
+
+### Changed
+- VSIX 生成手順（`npm run package`）を整備し、開発依存の脆弱性を解消（拡張機能の動作変更なし）
+
 ## [1.3.0] - 2026-12-11
 
 ### Fixed

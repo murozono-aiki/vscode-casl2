@@ -5,6 +5,17 @@
 
 ---
 
+## [1.3.1] - 2026-12-14 (VSIX 生成手順の整備・開発依存の脆弱性対応)
+
+### 追加・変更内容
+- `@vscode/vsce` を devDependencies に追加し、`npm run package` で VSIX（リポジトリ直下 `vscode-casl2-<version>.vsix`）を生成できるようにした
+- `docs/rules/operations.md` に「ビルド成果物の出力」「依存関係・脆弱性対応」を追記（ビルド依頼時は VSIX 生成まで行う）
+- `mocha` を 12.x へ更新し、`overrides` で `glob` / `minimatch` を修正版へ固定して `npm audit` の指摘（high 1・moderate 3・low 1）を 0 件に解消
+
+### 設計決定 (ADR)
+- **背景**: 成果物の出力手順・場所が未文書化で、開発依存に既知の脆弱性があった。
+- **決定**: VSIX は追加ディレクトリを設けず直下出力（`*.vsix` は `.gitignore` 済み）。脆弱性は拡張機能本体に同梱されない devDependencies 起因だが、`overrides` で解消した。`dependencies` は空を維持。
+
 ## [1.3.0] - 2026-12-11 (サブルーチン `START` 解決修正・`casl2-listing` 専用言語・デバッグ時自動表示)
 
 ### 追加・変更内容

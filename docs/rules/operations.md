@@ -35,6 +35,26 @@
 
 ---
 
-## 4. デプロイ・公開方針
+## 4. ビルド成果物の出力
+
+「ビルドして」と依頼された場合は、コンパイルだけで終わらせず、**VSIX パッケージの生成まで**行います。
+
+| 手順 | コマンド | 出力先 |
+|---|---|---|
+| 1. 依存関係の導入（初回・`package.json` 変更時） | `npm install` | `node_modules/` |
+| 2. 開発用ビルド（任意の確認用） | `npm run compile` | デスクトップ版 `out/`、Web 版 `dist/web/extension.js` |
+| 3. VSIX 生成（最終成果物） | `npm run package` | **リポジトリ直下** `vscode-casl2-<version>.vsix` |
+
+- `npm run package` は `@vscode/vsce` を呼び出し、`vscode:prepublish`（`tsc` + 最小化した Web バンドル）を自動実行します。
+- `out/`・`dist/`・`*.vsix`・`node_modules/` は `.gitignore` に登録済みのため、コミットされません（成果物はコミットしないこと）。
+- VSIX に含めるファイルは `.vscodeignore` で制御します。
+- VSIX の生成は公開ではありません。Marketplace への公開は §5 のとおりユーザーの明示的な指示がある場合のみ行います。
+
+## 5. 依存関係・脆弱性対応
+
+- 作業時に `npm audit` を確認し、脆弱性があれば `npm audit fix` で対処します。解消できない推移的依存は `package.json` の `overrides` で修正版へ固定します（現在 `glob` / `minimatch` を固定）。
+- ランタイム依存（`dependencies`）はゼロを維持し、追加するのは `devDependencies` のみとします。
+
+## 6. デプロイ・公開方針
 
 - **本番公開の自動実行禁止**: ユーザーから特段の指定がない限り、VS Code Marketplace への公開（`vsce publish` 等）やリリース作成は自動で行いません。公開が必要な場合は、事前にユーザーからの明示的な指示・承認を得てから実行してください。

@@ -2,7 +2,7 @@
   "name": "vscode-casl2",
   "displayName": "IPA CASL2 & COMET2 Studio",
   "description": "基本情報技術者試験（FE）のCASL2/COMET2仕様に準拠した編集支援（ハイライト・補完・シグネチャ・整形・診断）からCOMET2実行・対話シミュレータ・DAPデバッグ・Web版VS Codeまでを統合提供する拡張機能です。",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "publisher": "riyoddoo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -385,7 +385,8 @@
     "test": "npm run compile && node --test out/test/unit/*.test.js",
     "test:unit": "npm run test",
     "test:ext": "npm run compile && node out/test/integration/runTest.js",
-    "vscode:prepublish": "tsc -p ./ && npm run package:web"
+    "vscode:prepublish": "tsc -p ./ && npm run package:web",
+    "package": "vsce package"
   },
   "dependencies": {},
   "devDependencies": {
@@ -394,10 +395,15 @@
     "@types/node": "^22.10.0",
     "@types/vscode": "^1.90.0",
     "@vscode/test-electron": "^2.4.1",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "eslint": "^9.18.0",
-    "mocha": "^11.0.1",
+    "mocha": "^12.0.3",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.20.0"
+  },
+  "overrides": {
+    "minimatch": "^11.0.13",
+    "glob": "^15.0.3"
   }
 }
