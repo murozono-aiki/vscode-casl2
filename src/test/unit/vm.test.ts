@@ -1,8 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { assembleCasl2 } from '../../comet2/assembler';
+import { formatSymWordHex } from '../../comet2/symbolic';
 import { Comet2IO } from '../../comet2/types';
-import { Comet2VM } from '../../comet2/vm';
+import { Comet2VM, DEFAULT_STACK_BASE } from '../../comet2/vm';
 
 function createBufferIO(inputs: Array<string | null> = []): {
   io: Comet2IO;
@@ -155,7 +156,13 @@ describe('Comet2VM (IPA COMET II 仮想マシン)', () => {
     });
     assert.equal(vmControlled.fr.of, 1);
     for (let addr = 0; addr < vmControlled.memory.length; addr += 1) {
-      assert.notEqual(vmControlled.memory[addr], 0x0000);
+      if (addr === DEFAULT_STACK_BASE) {
+        const osWord = vmControlled.peekMemoryWord(DEFAULT_STACK_BASE);
+        assert.equal(osWord.isOsReturn, true);
+        assert.equal(formatSymWordHex(osWord), '====');
+      } else {
+        assert.notEqual(vmControlled.memory[addr], 0x0000);
+      }
     }
     for (let r = 0; r < 8; r += 1) {
       assert.notEqual(vmControlled.gr[r], 0x0000);

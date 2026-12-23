@@ -9,8 +9,9 @@ import {
   concreteWord,
   formatSymWordHex,
 } from '../../comet2/symbolic';
+import { UninitializedFill } from '../../casl2/types';
 import { Comet2IO, UndefinedBranchContext } from '../../comet2/types';
-import { Comet2VM } from '../../comet2/vm';
+import { Comet2VM, DEFAULT_STACK_BASE } from '../../comet2/vm';
 
 function createTestIO(options?: {
   inputs?: Array<string | null>;
@@ -258,5 +259,184 @@ describe('Symbolic COMET2 (ROBDD 不定値追跡・既定 undefined モード)',
     assert.equal(formatSymWordHex(masked), '00--');
     assert.equal(bdd.and(BDD_UNKNOWN, BDD_FALSE), BDD_FALSE);
     assert.equal(bdd.or(BDD_UNKNOWN, BDD_TRUE), BDD_TRUE);
+  });
+
+  it('全 uninitializedFill モードでスタック底が #==== となり、通常 RET で OS 復帰すること', async () => {
+    const modes: UninitializedFill[] = ['undefined', 'zero', 'ones', 'random', 'randomNonZero'];
+    const src = ['MAIN    START', '        RET', '        END'].join('\n');
+    const prog = assembleCasl2(src);
+
+    for (const mode of modes) {
+      const vm = new Comet2VM(prog, { uninitializedFill: mode, randomSeed: 7 });
+      const osWord = vm.peekMemoryWord(DEFAULT_STACK_BASE);
+      assert.equal(osWord.isOsReturn, true, `mode=${mode}`);
+      assert.equal(formatSymWordHex(osWord), '====', `mode=${mode}`);
+
+      const dump = vm.formatMemoryDump(DEFAULT_STACK_BASE, 1);
+      assert.ok(dump[0].includes('FF00: ===='), `mode=${mode}, dump=${dump[0]}`);
+      assert.ok(dump[0].endsWith('  ='), `mode=${mode}, dump=${dump[0]}`);
+
+      const { io } = createTestIO();
+      const reason = await vm.run(io);
+      assert.equal(reason, 'halted', `mode=${mode}`);
+      assert.equal(vm.status, 'halted', `mode=${mode}`);
+      assert.equal(vm.getPrWord().isOsReturn, true, `mode=${mode}`);
+      const regs = vm.formatRegisters();
+      assert.ok(
+        regs.some((l) => l.startsWith('PR  #==== [ (OS)')),
+        `mode=${mode}, regs=${regs[0]}`
+      );
+    }
+  });
+
+  it('SP の位置に関わらず #==== への RET / JUMP / CALL / 条件分岐で OS 復帰すること', async () => {
+    const modes: UninitializedFill[] = ['undefined', 'zero'];
+
+    for (const mode of modes) {
+      // 1. SP をずらして #==== を再 PUSH し RET
+      const shiftedRetSrc = [
+        'MAIN    START',
+        '        POP     GR1',
+        '        PUSH    #1234',
+        '        PUSH    0,GR1',
+        '        RET',
+        '        END',
+      ].join('\n');
+      const vmRet = new Comet2VM(assembleCasl2(shiftedRetSrc), { uninitializedFill: mode });
+      assert.equal(await vmRet.run(createTestIO().io), 'halted', `RET mode=${mode}`);
+      assert.equal(vmRet.sp, DEFAULT_STACK_BASE);
+      assert.equal(vmRet.getPrWord().isOsReturn, true);
+
+      // 2. メモリ (ST/LD) 経由で #==== を GR2 に載せて JUMP 0,GR2
+      const jumpSrc = [
+        'MAIN    START',
+        '        POP     GR1',
+        '        ST      GR1,SAVED',
+        '        LD      GR2,SAVED',
+        '        JUMP    0,GR2',
+        'SAVED   DS      1',
+        '        END',
+      ].join('\n');
+      const vmJump = new Comet2VM(assembleCasl2(jumpSrc), { uninitializedFill: mode });
+      assert.equal(await vmJump.run(createTestIO().io), 'halted', `JUMP mode=${mode}`);
+      assert.equal(vmJump.getPrWord().isOsReturn, true);
+
+      // 3. #==== を CALL 0,GR2（戻り番地がスタックに積まれて OS 復帰）
+      const callSrc = [
+        'MAIN    START',
+        '        LD      GR2,0,GR7',
+        '        POP     GR2',
+        '        CALL    0,GR2',
+        '        END',
+      ].join('\n');
+      const callProg = assembleCasl2(callSrc);
+      const vmCall = new Comet2VM(callProg, { uninitializedFill: mode });
+      const { io: callIo } = createTestIO();
+      vmCall.gr[7] = 0x0000;
+      const callReason = await vmCall.run(callIo);
+      assert.equal(callReason, 'halted', `CALL mode=${mode}`);
+      assert.equal(vmCall.sp, DEFAULT_STACK_BASE);
+      // CALL の次の番地 (LD=2, POP=1, CALL=2 -> #0005) がスタックに積まれていること
+      assert.equal(vmCall.peekMemoryWord(DEFAULT_STACK_BASE).concrete, 0x0005);
+      assert.equal(vmCall.getPrWord().isOsReturn, true);
+
+      // 4. 条件分岐 JZE 0,GR2（成立時）で OS 復帰
+      const jzeSrc = [
+        'MAIN    START',
+        '        POP     GR2',
+        '        XOR     GR1,GR1',
+        '        JZE     0,GR2',
+        '        END',
+      ].join('\n');
+      const vmJze = new Comet2VM(assembleCasl2(jzeSrc), { uninitializedFill: mode });
+      assert.equal(await vmJze.run(createTestIO().io), 'halted', `JZE mode=${mode}`);
+      assert.equal(vmJze.getPrWord().isOsReturn, true);
+    }
+  });
+
+  it('全 uninitializedFill モードで #==== 同士の XOR / SUBA / SUBL が 0 に確定し CPA で ZF=1 となること', async () => {
+    const modes: UninitializedFill[] = ['undefined', 'zero', 'ones', 'random', 'randomNonZero'];
+    const src = [
+      'MAIN    START',
+      '        POP     GR1',
+      '        PUSH    0,GR1',
+      '        LD      GR2,GR1',
+      '        XOR     GR2,GR1',
+      '        LD      GR3,GR1',
+      '        SUBA    GR3,GR1',
+      '        LD      GR4,GR1',
+      '        SUBL    GR4,GR1',
+      '        CPA     GR1,GR1',
+      '        JZE     OK',
+      '        LAD     GR5,99',
+      '        JUMP    DONE',
+      'OK      LAD     GR5,42',
+      'DONE    RET',
+      '        END',
+    ].join('\n');
+    const prog = assembleCasl2(src);
+
+    for (const mode of modes) {
+      const vm = new Comet2VM(prog, { uninitializedFill: mode, randomSeed: 11 });
+      const { io, branchPrompts } = createTestIO();
+      const reason = await vm.run(io);
+      assert.equal(reason, 'halted', `mode=${mode}`);
+      assert.equal(branchPrompts.length, 0, `mode=${mode}`);
+      assert.equal(vm.getGrWord(2).concrete, 0x0000, `XOR mode=${mode}`);
+      assert.equal(vm.getGrWord(3).concrete, 0x0000, `SUBA mode=${mode}`);
+      assert.equal(vm.getGrWord(4).concrete, 0x0000, `SUBL mode=${mode}`);
+      assert.equal(vm.getGrWord(5).concrete, 42, `CPA mode=${mode}`);
+    }
+  });
+
+  it('#==== の可逆演算後は OS 復帰し、変質後は undefinedJump で停止すること', async () => {
+    // 可逆: +1 -> -1 で #==== に戻る
+    const addSubSrc = [
+      'MAIN    START',
+      '        POP     GR1',
+      '        LAD     GR1,1,GR1',
+      '        LAD     GR1,-1,GR1',
+      '        JUMP    0,GR1',
+      '        END',
+    ].join('\n');
+    const vmAddSub = new Comet2VM(assembleCasl2(addSubSrc));
+    assert.equal(await vmAddSub.run(createTestIO().io), 'halted');
+    assert.equal(vmAddSub.getPrWord().isOsReturn, true);
+
+    // 可逆: XOR #FFFF を 2 回で #==== に戻る
+    const xorTwiceSrc = [
+      'MAIN    START',
+      '        POP     GR1',
+      '        XOR     GR1,=#FFFF',
+      '        XOR     GR1,=#FFFF',
+      '        JUMP    0,GR1',
+      '        END',
+    ].join('\n');
+    const vmXorTwice = new Comet2VM(assembleCasl2(xorTwiceSrc));
+    assert.equal(await vmXorTwice.run(createTestIO().io), 'halted');
+    assert.equal(vmXorTwice.getPrWord().isOsReturn, true);
+
+    // 変質: #==== + 1 は OS 復帰しない
+    const plusOneSrc = [
+      'MAIN    START',
+      '        POP     GR1',
+      '        LAD     GR1,1,GR1',
+      '        JUMP    0,GR1',
+      '        END',
+    ].join('\n');
+    const vmPlusOne = new Comet2VM(assembleCasl2(plusOneSrc));
+    assert.equal(await vmPlusOne.run(createTestIO().io), 'undefinedJump');
+
+    // 変質: AND #00FF を RET に渡しても OS 復帰しない
+    const maskSrc = [
+      'MAIN    START',
+      '        POP     GR1',
+      '        AND     GR1,=#00FF',
+      '        PUSH    0,GR1',
+      '        RET',
+      '        END',
+    ].join('\n');
+    const vmMask = new Comet2VM(assembleCasl2(maskSrc));
+    assert.equal(await vmMask.run(createTestIO().io), 'undefinedJump');
   });
 });

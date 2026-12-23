@@ -5,6 +5,21 @@
 
 ---
 
+## [1.4.0] - 2026-12-23 (スタック底の OS 復帰用特別不定値 `#====` の導入)
+
+### 追加・変更内容
+- `src/comet2/symbolic.ts` に定数 `OS_RETURN_HEX = '===='`、`SymWord.isOsReturn`、および `BddManager.freshOsReturnWord()` / `isOsReturnBits()` / `makeWord()` を追加し、表示関数（`formatSymWordHex` / `formatSymWordSigned` / `formatSymAsciiByte`）で `#====` / `=` を出力するよう対応
+- `src/comet2/vm.ts` から `OS_HALT_ADDRESS = 0xffff` を廃止し、`uninitializedFill` 設定によらずスタックの底（既定 `#FF00`）に ROBDD 管理の OS 復帰用特別不定値 `#====` を格納。`SP` 位置に依存せず `RET`・`JUMP`・`CALL`・条件分岐（成立時）で `#====` へ遷移した際に OS 復帰（`halted`、`PR  #==== [ (OS) ]` 表示）するよう変更し、`getOsReturnWord()` / `getPrWord()` を追加
+- `src/comet2/debugSession.ts` の DAP 変数表示・`evaluate` で OS 復帰番地を `#==== (OS復帰番地)`、`PR` を `#==== [(OS)]` と表示するよう更新（`PR` が `#====` の場合は `memoryReference` を省略）
+- バージョンを `1.4.0` へ更新（`package.json`, `package-lock.json`）、仕様書・`README.md`・単体テストを同期
+
+#### ADR-020: スタック底の OS 復帰番地を具体番地 `#FFFF` から ROBDD 管理の特別不定値 `#====` へ置換
+- **背景**: 従来はスタックの底（既定 `#FF00`）に `OS_HALT_ADDRESS = #FFFF` を配置していたため、メイン終了時の `RET` 後に `PR` が `#FFFF` へ飛び、未初期化メモリを逆アセンブル表示してしまう不自然さがあった。一方、一部参考実装のように `#0000` を置くと既定ロード番地 `#0000`（メイン開始番地）と重複して紛らわしい。また IPA 仕様上、OS 領域やスタック底の具体的な番地値は未規定である。
+- **決定**: 既存の ROBDD 記号実行エンジン（`src/comet2/symbolic.ts`）を活用し、`uninitializedFill` のモードを問わずスタックの底に独立な 16 ビット ROBDD 変数による OS 復帰用特別不定値 `#====`（`isOsReturn: true`）を配置する。`BddManager` の全ワード生成経路で OS 復帰ビット列との完全一致を自動判定し、`SP` の値に関わらず `RET`・`JUMP`・`CALL`・条件分岐のいずれかで `#====` へ遷移したら OS 復帰（`halted`）させる。復帰後の `PR` は `#==== [ (OS) ]` と表示して未初期化メモリの逆アセンブルを行わず、同時に `#====` 同士の `XOR` / `SUBA` / `SUBL` が `#0000` になる数学的恒等式も全モードで維持する。
+- **影響・利点**: ロード番地 `#0000` を維持したまま `#FFFF` / `#0000` との衝突と誤逆アセンブルを解消でき、学習者がスタック底を特定番地と仮定することも防げる。
+
+---
+
 ## [1.3.1] - 2026-12-14 (VSIX 生成手順の整備・開発依存の脆弱性対応)
 
 ### 追加・変更内容
@@ -15,6 +30,8 @@
 ### 設計決定 (ADR)
 - **背景**: 成果物の出力手順・場所が未文書化で、開発依存に既知の脆弱性があった。
 - **決定**: VSIX は追加ディレクトリを設けず直下出力（`*.vsix` は `.gitignore` 済み）。脆弱性は拡張機能本体に同梱されない devDependencies 起因だが、`overrides` で解消した。`dependencies` は空を維持。
+
+---
 
 ## [1.3.0] - 2026-12-11 (サブルーチン `START` 解決修正・`casl2-listing` 専用言語・デバッグ時自動表示)
 

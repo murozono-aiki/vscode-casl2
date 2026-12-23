@@ -7,6 +7,7 @@ import {
   BDD_FALSE,
   BDD_TRUE,
   BddManager,
+  OS_RETURN_HEX,
   SymFlagRegister,
   SymWord,
   concreteWord,
@@ -29,7 +30,6 @@ import {
 } from './types';
 
 export const DEFAULT_STACK_BASE = 0xff00;
-export const OS_HALT_ADDRESS = 0xffff;
 export const DEFAULT_MAX_STEPS = 100_000;
 export const DEFAULT_UNINITIALIZED_FILL: UninitializedFill = 'undefined';
 
@@ -71,6 +71,8 @@ export class Comet2VM {
   public lastStopDetail = '';
 
   private bdd = new BddManager();
+  private osReturnWord: SymWord = ALL_UNKNOWN_WORD;
+  private prIsOsReturn = false;
   private uninitializedFill: UninitializedFill = DEFAULT_UNINITIALIZED_FILL;
   private maxSteps = DEFAULT_MAX_STEPS;
   private stackBase = DEFAULT_STACK_BASE;
@@ -191,6 +193,8 @@ export class Comet2VM {
     this.prng = options?.randomSeed !== undefined ? new SimplePrng(options.randomSeed) : null;
 
     this.bdd = new BddManager();
+    this.osReturnWord = this.bdd.freshOsReturnWord();
+    this.prIsOsReturn = false;
     this.symMemory.clear();
     this.symReadCache.clear();
     this.lastStopDetail = '';
@@ -219,7 +223,7 @@ export class Comet2VM {
     }
 
     this.sp = this.stackBase;
-    this.writeMemoryWord(this.stackBase, concreteWord(OS_HALT_ADDRESS));
+    this.writeMemoryWord(this.stackBase, this.osReturnWord);
     this.pr = 0;
     this.stepCount = 0;
     this.status = 'running';
@@ -238,7 +242,16 @@ export class Comet2VM {
       }
     }
     this.pr = program.entryAddress & 0xffff;
+    this.prIsOsReturn = false;
     this.status = 'running';
+  }
+
+  public getOsReturnWord(): SymWord {
+    return this.osReturnWord;
+  }
+
+  public getPrWord(): SymWord {
+    return this.prIsOsReturn ? this.osReturnWord : concreteWord(this.pr);
   }
 
   public getGrWord(r: number): SymWord {
@@ -359,10 +372,17 @@ export class Comet2VM {
 
   public setPR(address: number): void {
     this.pr = address & 0xffff;
+    this.prIsOsReturn = false;
     if (this.status !== 'halted') {
       this.status = 'running';
       this.lastStopDetail = '';
     }
+  }
+
+  private haltToOs(): 'halted' {
+    this.prIsOsReturn = true;
+    this.status = 'halted';
+    return 'halted';
   }
 
   public resume(): void {
@@ -461,6 +481,9 @@ export class Comet2VM {
     }
 
     if (shouldJump) {
+      if (ea.isOsReturn) {
+        return this.haltToOs();
+      }
       if (ea.concrete === null) {
         this.pr = prevPr;
         this.stepCount -= 1;
@@ -708,6 +731,9 @@ export class Comet2VM {
       }
       case COMET2_OPCODES.JUMP: {
         const ea = getEffectiveAddressWord();
+        if (ea.isOsReturn) {
+          return this.haltToOs();
+        }
         if (ea.concrete === null) {
           this.pr = prevPr;
           this.stepCount -= 1;
@@ -764,6 +790,11 @@ export class Comet2VM {
       }
       case COMET2_OPCODES.CALL: {
         const ea = getEffectiveAddressWord();
+        if (ea.isOsReturn) {
+          this.sp = (this.sp - 1) & 0xffff;
+          this.writeMemoryWord(this.sp, concreteWord(this.pr));
+          return this.haltToOs();
+        }
         if (ea.concrete === null) {
           this.pr = prevPr;
           this.stepCount -= 1;
@@ -779,6 +810,10 @@ export class Comet2VM {
       }
       case COMET2_OPCODES.RET: {
         const retWord = this.readMemoryWord(this.sp);
+        if (retWord.isOsReturn) {
+          this.sp = (this.sp + 1) & 0xffff;
+          return this.haltToOs();
+        }
         if (retWord.concrete === null) {
           this.pr = prevPr;
           this.stepCount -= 1;
@@ -790,10 +825,6 @@ export class Comet2VM {
         const retAddr = retWord.concrete;
         this.sp = (this.sp + 1) & 0xffff;
         this.pr = retAddr;
-        if (retAddr === OS_HALT_ADDRESS && this.sp === ((this.stackBase + 1) & 0xffff)) {
-          this.status = 'halted';
-          return 'halted';
-        }
         break;
       }
       case COMET2_OPCODES.SVC: {
@@ -929,7 +960,9 @@ export class Comet2VM {
    * 対話型シミュレータ向けのレジスタ表示文字列を生成する。
    */
   public formatRegisters(): string[] {
-    const dis = disassembleInstruction(this.memory, this.pr, (a) => this.peekMemoryWord(a));
+    const prLine = this.prIsOsReturn
+      ? `PR  #${OS_RETURN_HEX} [ ${'(OS)'.padEnd(20, ' ')} ]`
+      : `PR  #${formatHex4(this.pr)} [ ${disassembleInstruction(this.memory, this.pr, (a) => this.peekMemoryWord(a)).text.padEnd(20, ' ')} ]`;
     const frBits = `${formatSymFlagBit(this.symFr.of)}${formatSymFlagBit(this.symFr.sf)}${formatSymFlagBit(this.symFr.zf)}`;
     const frConcrete =
       (this.symFr.of === BDD_FALSE || this.symFr.of === BDD_TRUE) &&
@@ -945,7 +978,7 @@ export class Comet2VM {
     };
 
     const lines: string[] = [
-      `PR  #${formatHex4(this.pr)} [ ${dis.text.padEnd(20, ' ')} ]`,
+      prLine,
       `SP  #${formatHex4(this.sp)}(${String(toSigned16(this.sp)).padStart(6, ' ')})  FR  ${frBits}  (${frVal}) <OSZ>`,
       `${fmtReg('GR0', this.symGr[0])}  ${fmtReg('GR1', this.symGr[1])}  ${fmtReg('GR2', this.symGr[2])}  ${fmtReg('GR3', this.symGr[3])}`,
       `${fmtReg('GR4', this.symGr[4])}  ${fmtReg('GR5', this.symGr[5])}  ${fmtReg('GR6', this.symGr[6])}  ${fmtReg('GR7', this.symGr[7])}`,

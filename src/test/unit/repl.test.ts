@@ -25,6 +25,9 @@ describe('Comet2Repl (対話型 COMET2 コマンド)', () => {
     };
 
     // s (step 1) -> 空行＋レジスタ出力付き
+    const initSt = await repl.executeCommand('st 1', io);
+    assert.ok(initSt.outputLines[0].includes('FF00: ===='));
+
     const s1 = await repl.executeCommand('s', io);
     assert.equal(vm.gr[1], 10);
     assert.equal(s1.outputLines[0], '');
@@ -124,11 +127,12 @@ describe('Comet2Repl (対話型 COMET2 コマンド)', () => {
     assert.equal(sOut.outputLines[0], '');
     assert.ok(sOut.outputLines[1].startsWith('PR  '));
 
-    // RET により halted 到達時も完了メッセージとレジスタ表示の間に空行があること
+    // RET により halted 到達時も完了メッセージとレジスタ表示の間に空行があり、PR は #==== [ (OS) ] 表示であること
     const sHalt = await outRepl.executeCommand('s', io);
     assert.ok(sHalt.outputLines[0].includes('正常終了'));
     assert.equal(sHalt.outputLines[1], '');
-    assert.ok(sHalt.outputLines[2].startsWith('PR  '));
+    assert.ok(sHalt.outputLines[2].startsWith('PR  #==== [ (OS)'));
+    assert.ok(!sHalt.outputLines.some((l) => l.includes('#FFFF')));
 
     // r で maxSteps 停止した場合もレジスタ表示前に空行があること
     const loopSrc = ['MAIN    START', 'LOOP    JUMP    LOOP', '        END'].join('\n');

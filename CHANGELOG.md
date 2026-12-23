@@ -2,6 +2,13 @@
 
 この拡張機能のリリース履歴です。詳細な設計決定記録（ADR）や開発ドキュメントは [GitHub リポジトリ](https://github.com/murozono-aiki/vscode-casl2) の `docs/records/CHANGELOG.md` を参照してください。
 
+## [1.4.0] - 2026-12-23
+
+### Changed
+- スタックの底（既定 `#FF00`）の OS 復帰番地を従来の `#FFFF`（`OS_HALT_ADDRESS`）から、ROBDD で追跡される OS 復帰専用の特別不定値 `#====` へ変更。`casl2.comet2.uninitializedFill` の全モードで `#====` を配置し、メイン開始番地 `#0000` との重複や `#FFFF` 未初期化メモリの誤逆アセンブルを解消
+- OS 復帰判定を `SP` の値から切り離し、`RET`・`JUMP`・`CALL`・条件分岐（成立時）のいずれかで `#====` へ遷移した場合に OS 復帰（`halted`）するよう改善。復帰後の `PR` は `comet>` で `PR  #==== [ (OS) ]`、DAP で `#==== [(OS)]`、スタック上の戻り番地は `#==== (OS復帰番地)` と表示
+- `#====` は 16 ビット ROBDD 変数として保持されるため、全 `uninitializedFill` モードで `#====` 同士の `XOR` / `SUBA` / `SUBL` が `#0000` に確定し、`+1`→`-1` 等の可逆演算後は再び `#====` として OS 復帰する一方、`+1` やマスク等で変質した値は `undefinedJump` で停止
+
 ## [1.3.1] - 2026-12-14
 
 ### Changed

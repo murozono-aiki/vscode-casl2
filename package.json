@@ -2,7 +2,7 @@
   "name": "vscode-casl2",
   "displayName": "IPA CASL2 & COMET2 Studio",
   "description": "基本情報技術者試験（FE）のCASL2/COMET2仕様に準拠した編集支援（ハイライト・補完・シグネチャ・整形・診断）からCOMET2実行・対話シミュレータ・DAPデバッグ・Web版VS Codeまでを統合提供する拡張機能です。",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "publisher": "riyoddoo",
   "license": "MIT",
   "icon": "images/icon.png",

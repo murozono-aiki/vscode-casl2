@@ -5,15 +5,18 @@ export const BDD_FALSE = 0;
 export const BDD_TRUE = 1;
 export const BDD_UNKNOWN = -1;
 export const DEFAULT_MAX_BDD_NODES = 32768;
+export const OS_RETURN_HEX = '====';
 
 /**
  * 16ビットワードのシンボリック表現。
  * 全ビットが定数（0/1）に確定している場合は concrete に数値（0..65535）を保持し、
  * 未確定ビットを含む場合は bits（長さ16、LSB=0 .. MSB=15）に BDD ノードID または BDD_UNKNOWN(-1) を保持する。
+ * OS 復帰用の特別な不定値と全 16 ビット一致する場合は isOsReturn が true になる。
  */
 export interface SymWord {
   readonly concrete: number | null;
   readonly bits: readonly number[] | null;
+  readonly isOsReturn?: boolean;
 }
 
 export interface SymFlagRegister {
@@ -89,6 +92,9 @@ export function formatSymWordHex(word: SymWord): string {
   if (word.concrete !== null) {
     return formatHex4(word.concrete);
   }
+  if (word.isOsReturn) {
+    return OS_RETURN_HEX;
+  }
   let out = '';
   for (let nibble = 3; nibble >= 0; nibble -= 1) {
     const base = nibble * 4;
@@ -112,6 +118,9 @@ export function formatSymWordSigned(word: SymWord): string {
   if (word.concrete !== null) {
     return String(toSigned16(word.concrete));
   }
+  if (word.isOsReturn) {
+    return OS_RETURN_HEX;
+  }
   return '----';
 }
 
@@ -128,6 +137,9 @@ export function formatSymFlagBit(bit: number): '0' | '1' | '-' {
 export function formatSymAsciiByte(word: SymWord): string {
   if (word.concrete !== null) {
     return decodeJisX0201Byte(word.concrete & 0xff, '.');
+  }
+  if (word.isOsReturn) {
+    return '=';
   }
   let lowByte = 0;
   for (let i = 0; i < 8; i += 1) {
@@ -170,6 +182,7 @@ export class BddManager {
   private readonly notCache = new Map<number, number>();
   private nextVarId = 0;
   private readonly maxNodes: number;
+  private osReturnBits: readonly number[] | null = null;
 
   constructor(maxNodes = DEFAULT_MAX_BDD_NODES) {
     this.maxNodes = Math.max(4, Math.trunc(maxNodes));
@@ -177,6 +190,37 @@ export class BddManager {
 
   public get nodeCount(): number {
     return this.nodeVar.length;
+  }
+
+  private isOsReturnBits(bits: readonly number[]): boolean {
+    const target = this.osReturnBits;
+    if (!target || bits.length < 16) {
+      return false;
+    }
+    for (let i = 0; i < 16; i += 1) {
+      const osBit = target[i];
+      if (osBit === BDD_UNKNOWN || bits[i] !== osBit) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private makeWord(bits: readonly number[]): SymWord {
+    const w = fromBits(bits);
+    if (w.concrete === null && w.bits !== null && this.isOsReturnBits(w.bits)) {
+      return { concrete: null, bits: w.bits, isOsReturn: true };
+    }
+    return w;
+  }
+
+  public freshOsReturnWord(): SymWord {
+    const bits: number[] = new Array<number>(16);
+    for (let i = 0; i < 16; i += 1) {
+      bits[i] = this.freshBit();
+    }
+    this.osReturnBits = bits;
+    return this.makeWord(bits);
   }
 
   public freshBit(): number {
@@ -193,7 +237,7 @@ export class BddManager {
     for (let i = 0; i < 16; i += 1) {
       bits[i] = this.freshBit();
     }
-    return fromBits(bits);
+    return this.makeWord(bits);
   }
 
   public freshFlags(): SymFlagRegister {
@@ -384,7 +428,7 @@ export class BddManager {
     for (let i = 0; i < 16; i += 1) {
       bits[i] = this.and(getBit(a, i), getBit(b, i));
     }
-    return fromBits(bits);
+    return this.makeWord(bits);
   }
 
   public wordOr(a: SymWord, b: SymWord): SymWord {
@@ -395,7 +439,7 @@ export class BddManager {
     for (let i = 0; i < 16; i += 1) {
       bits[i] = this.or(getBit(a, i), getBit(b, i));
     }
-    return fromBits(bits);
+    return this.makeWord(bits);
   }
 
   public wordXor(a: SymWord, b: SymWord): SymWord {
@@ -406,7 +450,7 @@ export class BddManager {
     for (let i = 0; i < 16; i += 1) {
       bits[i] = this.xor(getBit(a, i), getBit(b, i));
     }
-    return fromBits(bits);
+    return this.makeWord(bits);
   }
 
   public wordAddWrap(a: SymWord, b: SymWord): SymWord {
@@ -424,7 +468,7 @@ export class BddManager {
         carry = this.or(this.and(ai, bi), this.and(carry, axb));
       }
     }
-    return fromBits(bits);
+    return this.makeWord(bits);
   }
 
   public wordAdd(
@@ -470,7 +514,7 @@ export class BddManager {
       carry = this.or(this.and(ai, bi), this.and(carry, axb));
     }
 
-    const result = fromBits(bits);
+    const result = this.makeWord(bits);
     const of = mode === 'adda' ? this.xor(carryInto15, carry) : carry;
     return {
       result,
@@ -525,7 +569,7 @@ export class BddManager {
       carry = this.or(this.and(ai, bi), this.and(carry, axb));
     }
 
-    const result = fromBits(bits);
+    const result = this.makeWord(bits);
     const of = mode === 'suba' ? this.xor(carryInto15, carry) : this.not(carry);
     return {
       result,
@@ -593,7 +637,7 @@ export class BddManager {
       if (op === 'SLA' || op === 'SRA') {
         bits[15] = getBit(val, 15);
       }
-      const result = fromBits(bits);
+      const result = this.makeWord(bits);
       return {
         result,
         flags: {
@@ -652,7 +696,7 @@ export class BddManager {
       }
     }
 
-    const result = fromBits(bits);
+    const result = this.makeWord(bits);
     return {
       result,
       flags: {

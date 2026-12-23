@@ -646,6 +646,9 @@ export class Casl2DebugSession {
     if (word.concrete !== null) {
       return `#${formatHex4(word.concrete)} (${toSigned16(word.concrete)})`;
     }
+    if (word.isOsReturn) {
+      return '#==== (OS復帰番地)';
+    }
     return `#${formatSymWordHex(word)} (不定)`;
   }
 
@@ -667,16 +670,25 @@ export class Casl2DebugSession {
           variablesReference: 0,
         });
       }
-      const dis = disassembleInstruction(this.vm.memory, this.vm.pr, (a) =>
-        this.vm!.peekMemoryWord(a)
-      );
-      variables.push({
-        name: 'PR',
-        value: `#${formatHex4(this.vm.pr)} [${dis.text}]`,
-        type: 'ADDR',
-        memoryReference: `0x${formatHex4(this.vm.pr)}`,
-        variablesReference: 0,
-      });
+      if (this.vm.getPrWord().isOsReturn) {
+        variables.push({
+          name: 'PR',
+          value: '#==== [(OS)]',
+          type: 'ADDR',
+          variablesReference: 0,
+        });
+      } else {
+        const dis = disassembleInstruction(this.vm.memory, this.vm.pr, (a) =>
+          this.vm!.peekMemoryWord(a)
+        );
+        variables.push({
+          name: 'PR',
+          value: `#${formatHex4(this.vm.pr)} [${dis.text}]`,
+          type: 'ADDR',
+          memoryReference: `0x${formatHex4(this.vm.pr)}`,
+          variablesReference: 0,
+        });
+      }
       variables.push({
         name: 'SP',
         value: this.formatRegisterValue(this.vm.sp),
@@ -843,6 +855,13 @@ export class Casl2DebugSession {
       return;
     }
     if (upper === 'PR') {
+      if (this.vm.getPrWord().isOsReturn) {
+        this.sendResponse(request, true, {
+          result: '#==== [(OS)]',
+          variablesReference: 0,
+        });
+        return;
+      }
       const dis = disassembleInstruction(this.vm.memory, this.vm.pr, (a) =>
         this.vm!.peekMemoryWord(a)
       );

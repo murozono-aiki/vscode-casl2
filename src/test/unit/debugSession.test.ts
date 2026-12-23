@@ -320,6 +320,11 @@ describe('Phase 2B: Casl2DebugSession (DAP)', () => {
     const evalRes = await send('evaluate', { expression: 'GR1', context: 'hover' });
     assert.equal(evalRes.body?.result, '#---- (不定)');
 
+    const stackVars = (await send('variables', { variablesReference: 3 })).body
+      ?.variables as Array<{ name: string; value: string }>;
+    assert.equal(stackVars[0]?.name, 'SP+0 (#FF00)');
+    assert.equal(stackVars[0]?.value, '#==== (OS復帰番地)');
+
     const mark = messages.length;
     await send('continue', { threadId: 1 });
     for (let i = 0; i < 200; i += 1) {
