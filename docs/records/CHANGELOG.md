@@ -5,6 +5,24 @@
 
 ---
 
+## [1.4.1] - 2026-12-23 (`/setup-project-docs` 準拠のドキュメント再構築・自動リリースワークフロー導入)
+
+### 追加・変更内容
+- `/setup-project-docs` スキルの方針・テンプレートに合わせ、`AGENTS.md`・`docs/README.md`・`docs/architecture/overview.md`・`docs/architecture/system-flow.md`・`docs/rules/operations.md` を最新アーキテクチャ（Phase 2A〜2C、ROBDD 記号実行、`#====` OS 復帰、`casl2-listing`、CI/CD 自動リリース）に合わせて全面改訂
+- `main` ブランチへのプッシュ（および `workflow_dispatch`）で検証・VSIX 生成を行い、未公開バージョンのみ **VS Code Marketplace**・**Open VSX Registry**・**GitHub Releases** へ冪等に公開する `.github/workflows/release.yml` を追加
+- `.vscodeignore` に `.github/**` を追加し、ワークフロー定義が VSIX パッケージに同梱されないよう除外
+- バージョンを `1.4.1` へ更新（`package.json`, `package-lock.json`, `CHANGELOG.md`, `docs/records/CHANGELOG.md`）
+
+#### ADR-021: ドキュメントの `/setup-project-docs` 標準化と `main` プッシュ自動リリース（Marketplace / Open VSX / GitHub Releases）
+- **背景**: 初期 MVP 時点の記述が `docs/README.md` や `docs/architecture/overview.md` に一部残存しており、現行の記号実行・DAP・Web 対応・`#====` OS 復帰仕様との整合性向上が必要だった。また、リリース作業の手動実行コストと公開漏れを防ぐため、`main` プッシュ時の自動リリース基盤が求められた。
+- **決定**:
+  1. `/setup-project-docs` の構造（`architecture/`, `records/`, `rules/`＋プロジェクト固有の `spec/`）と規約（日本語記述、`[Unreleased]` 不使用、SemVer 同期、User-First Rule）に沿って `AGENTS.md` と `/docs/` を再構築する。
+  2. `.github/workflows/release.yml` を新設し、検証（`typecheck`/`lint`/`test`）と `npm run package` 通過後に、対象バージョンが未公開の場合のみ `vsce publish`（`VSCE_PAT`）・`ovsx publish`（`OVSX_PAT`）・`gh release create` を実行する冪等設計を採用する。シークレット未設定時はエラーとせず警告スキップする。
+  3. エージェントがローカルから直接 `vsce publish` / `ovsx publish` を実行する行為は引き続き禁止し、`main` プッシュ＋CI/CD 経由のリリースへ統一する。
+- **影響・利点**: ドキュメントと実装の乖離を解消し、バージョンを更新して `main` へプッシュするだけで VS Code Marketplace・Open VSX・GitHub Releases の 3 箇所へ安全に自動配信できる。
+
+---
+
 ## [1.4.0] - 2026-12-23 (スタック底の OS 復帰用特別不定値 `#====` の導入)
 
 ### 追加・変更内容

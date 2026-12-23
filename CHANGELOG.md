@@ -2,6 +2,15 @@
 
 この拡張機能のリリース履歴です。詳細な設計決定記録（ADR）や開発ドキュメントは [GitHub リポジトリ](https://github.com/murozono-aiki/vscode-casl2) の `docs/records/CHANGELOG.md` を参照してください。
 
+## [1.4.1] - 2026-12-23
+
+### Added
+- `main` ブランチへのプッシュ時に検証（`typecheck` / `lint` / `test`）・VSIX ビルドを実行し、未公開バージョンのみ VS Code Marketplace・Open VSX Registry・GitHub Releases へ自動公開する GitHub Actions ワークフロー（`.github/workflows/release.yml`）を追加
+
+### Changed
+- `/setup-project-docs` 準拠で `AGENTS.md`・`docs/README.md`・`docs/architecture/overview.md`・`docs/architecture/system-flow.md`・`docs/rules/operations.md` を最新アーキテクチャおよび自動リリース運用に合わせて全面改訂
+- `.vscodeignore` に `.github/**` を追加し、ワークフロー定義を VSIX 成果物から除外
+
 ## [1.4.0] - 2026-12-23
 
 ### Changed

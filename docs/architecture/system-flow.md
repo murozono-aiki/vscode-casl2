@@ -1,6 +1,6 @@
 # システムフロー (System Flow)
 
-本ドキュメントでは、`vscode-casl2` における主要な処理フロー（Tab 列揃え、ドキュメント／選択範囲整形）および例外・フォールバック処理の流れを記述します。
+本ドキュメントでは、`vscode-casl2` における主要な処理フロー（Tab 列揃え、ドキュメント／選択範囲整形、COMET2 実行・DAP デバッグ、`main` プッシュ自動リリース）および例外・フォールバック処理の流れを記述します。
 
 ---
 
@@ -11,13 +11,17 @@ sequenceDiagram
     autonumber
     actor User as ユーザー
     participant Keybinding as VS Code キーバインド<br/>(when コンテキスト評価)
-    participant Ext as extension.ts<br/>(casl2.tabAlign / shiftTabAlign)
+    participant Ext as extension.ts<br/>(casl2.tabAlign / shiftTabAlign / acceptSuggestionAndAlign)
     participant Config as config.ts
-    participant Align as tabAlignment.ts<br/>+ lineParser.ts
+    participant Align as tabAlignment.ts + lineParser.ts
 
     User->>Keybinding: Tab / Shift+Tab 押下
-    Note over Keybinding: editorLangId == 'casl2'<br/>!inSnippetMode && !suggestWidgetVisible 等
-    Keybinding->>Ext: コマンド実行
+    alt 補完候補表示中の Tab
+        Keybinding->>Ext: casl2.acceptSuggestionAndAlign
+        Ext->>Ext: acceptSelectedSuggestion 実行後に列揃え要否判定
+    else 通常時の Tab / Shift+Tab
+        Keybinding->>Ext: casl2.tabAlign / casl2.shiftTabAlign
+    end
     alt 複数行選択中
         Ext->>User: 標準 indentLines / outdentLines に委譲
     else 単一行カーソル / 単一行選択
@@ -25,7 +29,7 @@ sequenceDiagram
         Config-->>Ext: 検証済み AlignmentConfig (不正値はフォールバック)
         Ext->>Align: computeTabAlign / computeShiftTabAlign(line, cursor, config)
         Align-->>Ext: TabAlignEdit (newLineText, newCursorCharacter)
-        Ext->>User: editor.edit で行更新・カーソル移動
+        Ext->>User: editor.edit で行更新・カーソル移動 (+ シグネチャヘルプ表示)
     end
 ```
 
@@ -59,20 +63,85 @@ sequenceDiagram
 
 ---
 
-## 3. 正常系・例外ハンドリング方針
+## 3. COMET2 実行 / DAP デバッグフロー
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as ユーザー
+    participant VSCode as VS Code UI / ターミナル
+    participant Adapter as comet2Terminal.ts / debugAdapter.ts
+    participant Asm as assembler.ts
+    participant VM as vm.ts + symbolic.ts<br/>(+ repl.ts / debugSession.ts)
+
+    User->>VSCode: 実行 / comet> 起動 / F5 デバッグ開始
+    VSCode->>Adapter: ソース内容と設定を渡す
+    Adapter->>Asm: assembleCasl2(source, labelScope)
+    Asm-->>Adapter: AssembledProgram (Pass 1.5 START解決・DS行マップ含む)
+    Adapter->>VM: Comet2VM 初期化 (スタック底に #==== を配置)
+    opt デバッグ開始かつ showAssembleListingOnStart = true
+        Adapter-->>VSCode: casl2-listing:/ 仮想ドキュメントを隣ペインに表示
+    end
+    loop 命令ステップ / 連続実行
+        VM->>VM: ROBDD 記号実行 (undefined モード時は不定値追跡)
+        alt 不定フラグ分岐
+            VM->>Adapter: resolveUndefinedBranch 呼び出し
+            Adapter-->>User: j / n / s 選択プロンプト
+        else #==== へ遷移 (RET / JUMP / CALL / 分岐)
+            VM-->>Adapter: status = 'halted' (PR = #==== [ (OS) ])
+        end
+    end
+    Adapter-->>VSCode: 出力・停止／終了通知
+```
+
+---
+
+## 4. `main` プッシュ自動リリースフロー
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Dev as 開発者 / エージェント
+    participant GH as GitHub (main)
+    participant GHA as GitHub Actions<br/>(release.yml)
+    participant VSCE as VS Code Marketplace
+    participant OVSX as Open VSX Registry
+    participant Rel as GitHub Releases
+
+    Dev->>GH: git push origin main
+    GH->>GHA: push トリガー起動
+    GHA->>GHA: npm ci / typecheck / lint / test
+    GHA->>GHA: package.json から version 抽出 & npm run package (VSIX生成)
+    alt VSCE_PAT 設定済み & 未公開バージョン
+        GHA->>VSCE: vsce publish --packagePath <vsix>
+    else 未設定 / 公開済み
+        GHA->>GHA: 警告出力またはスキップ
+    end
+    alt OVSX_PAT 設定済み & 未公開バージョン
+        GHA->>OVSX: ovsx publish <vsix>
+    else 未設定 / 公開済み
+        GHA->>GHA: 警告出力またはスキップ
+    end
+    alt v<version> リリース未作成
+        GHA->>Rel: gh release create v<version> <vsix> --generate-notes
+    else 既存
+        GHA->>GHA: スキップ
+    end
+```
+
+---
+
+## 5. 正常系・例外ハンドリング方針
 
 - **正常系フロー**:
-  - 1行を `[ラベル部] [命令コード部] [オペランド部] [;注釈部]` に分解し、スペース／タブ混在を解消して設定された列開始位置（デフォルト: ラベル `0`, 命令コード `8`, オペランド `16`, 注釈 `32`）へ揃えます。
-  - オペランドを持たない命令（`RET`, `NOP`, `END`, `RPUSH`, `RPOP`）の直後で `Tab` を押下した場合は、オペランド列を経由せず直接注釈列（`32`）へ移動・整列します。
-  - 文字列リテラル（`'...'`、`''` エスケープを含む）および注釈（`;` 以降）の内部文字列は改変しません。
-  - 空行および `preserveCommentOnlyLines: true` 時の注釈のみ行は既存のインデント構造を尊重します。
-  - 編集・オープン・設定変更イベントに応じて `validator.ts` がドキュメント全体を静的検証し、`DiagnosticCollection` 経由で赤・黄の波線を表示します（ラベル省略行の先頭空白欠如 `CASL2-E004` を含む）。`CodeActionsProvider`（`codeActions.ts`）は診断結果に応じたクイックフィックスを提供します。
-  - VS Code の「インデントの選択」（`editor.options.insertSpaces` / `tabSize` および `FormattingOptions`）を `config.ts` 経由で読み込み、整形・Tab 揃え・動的スニペットのすべてでタブ／スペースとタブ幅を一致させます。また補完候補表示中の `Tab` は `casl2.acceptSuggestionAndAlign` が候補確定後にオペランドあり命令／ラベル末尾であれば自動で `casl2.tabAlign` を続け、命令後ろのオペランド位置へ移動した際には `signatureHelp.ts` の結果に応じて `editor.action.triggerParameterHints` を呼び出します。
-  - `HoverProvider`（`hover.ts`）、`DefinitionProvider`、`ReferenceProvider`、`DocumentHighlightProvider`、`RenameProvider`、`DocumentSymbolProvider`、`FoldingRangeProvider` は `symbols.ts`（`analyzeCasl2Document` / `getCasl2FoldingRanges`）を呼び出し、`labelScope` 設定に従ったナビゲーションとリファクタリングを提供します。
-  - COMET2 実行（`casl2.run` / `casl2.runInteractive`）では、`assembleCasl2` が `labelScope` に従って 2 パスアセンブルを行い、成功時に `Comet2Pseudoterminal` 上で `Comet2VM`（既定 `uninitializedFill: "undefined"` 時は `symbolic.ts` の ROBDD エンジンで不定値を追跡し、不定フラグ分岐時はユーザーへ `j/n/s` を確認、不定メモリアクセスは警告付き続行、不定ジャンプ／不定命令フェッチは停止）および `Comet2Repl`（`comet>`、`defaultDumpLines` 適用、`<OSZ>` 表記・`du [ADDR [N]]`・`st [N]` 対応）を起動します。
-  - Phase 2B DAP デバッグ（`casl2.debug` / デバッグ構成 `"casl2"`）では、`Casl2DebugAdapter`（`DebugAdapterInlineImplementation`）がリクエストを直列キュー経由で純粋 TypeScript 製 `Casl2DebugSession` へ渡し、`launch` 完了後に `initialized` を通知します。あわせて `onDidStartDebugSession` リスナーと `Casl2ListingContentProvider` が `casl2.debug.showAssembleListingOnStart`（既定 `true`）に応じて整形済みアセンブル詳細リスト（`casl2-listing` 仮想ドキュメント）を隣のペインへ自動表示・更新します。`vscode-remote://` URI と POSIX パスの相互照合、不定フラグ分岐時のモーダル確認ダイアログ、`executableLineToAddress` によるブレークポイントの次命令スナップ、`IN`/`OUT`/`RPUSH`/`RPOP` マクロの 1 ソース行単位ステップ実行、`CALL`/`RET` コールスタック追跡、`GR0`〜`GR7`/`PR`/`SP`/`FR <OSZ>`/ラベルの参照・変更、ホバー・Debug Console 評価、メモリ読み書き、および `vscode.window.showInputBox` による `IN` 入力プロンプトを提供します。
-  - タブインデント自動検出・Web 版 VS Code 対応（Phase 2C）では、`extension.ts` が CASL2 エディタの初回表示時に `isTabIndentedCasl2Document` を評価し、タブ主体かつ未初期化であれば `editor.options = { insertSpaces: false, tabSize: resolveCasl2DefaultTabSize(...) }`（既定 8）を適用します。また仮想ワークスペース・ブラウザホスト（`vscode.dev`）でも `vscode.workspace.fs` / `TextDecoder` / 純粋 Base64 / `setTimeout` により同一コードがそのまま動作します。
+  - 1 行を `[ラベル部] [命令コード部] [オペランド部] [;注釈部]` に分解し、スペース／タブ混在を解消して設定列位置（既定: ラベル `0`, 命令コード `8`, オペランド `16`, 注釈 `32`）へ揃えます。
+  - オペランドなし命令（`RET`, `NOP`, `END`, `RPUSH`, `RPOP`）の直後の `Tab` は直接注釈列（`32`）へ移動します。
+  - `validator.ts` が静的検証を行い、`DiagnosticCollection` 経由で波線を表示します。`CodeActionsProvider` は診断に応じたクイックフィックスを提供します。
+  - VS Code の「インデントの選択」（`insertSpaces` / `tabSize`）に連動し、初回表示時のタブインデント自動検出（幅 8）を行います。
+  - COMET2 VM は `uninitializedFill` 設定（既定 `"undefined"`）に従い未初期化値を追跡しつつ、全モードでスタック底に `#====` を配置して `SP` 非依存で OS 復帰します。
+  - DAP セッション（`Casl2DebugSession`）は `vscode-remote://` URI と POSIX パスを相互照合し、マクロの 1 ソース行単位ステップ・`CALL`/`RET` コールスタック・メモリ読み書きを提供します。
 - **例外・境界値ハンドリング**:
-  - **未閉じ文字リテラル（例: `'ABC`）や不正記号開始行**: 例外をスローせず、該当行を破壊的に変更しないよう原文のままスキップし、`DiagnosticItem` として記録した上で `OutputChannel` に日本語警告を出力します。
-  - **設定値不正（負数・0・列順序逆転・未知のインデント種別等）**: `normalizeAlignmentConfig` が安全なデフォルト値へフォールバックし、日本語警告を `OutputChannel` に記録します。
-  - **長大ラベルや極端な長さの行**: 列位置を超過した場合は `minSeparatorSpaces`（タブモード時は次タブストップ）を保証して後続列を配置し、インデックス範囲外エラーを防止します。
+  - **未閉じ文字リテラル・解釈不能行**: 例外を投げず原文を保護してスキップし、`OutputChannel` に日本語警告を記録します。
+  - **設定値不正**: `normalizeAlignmentConfig` が安全な既定値へフォールバックし、日本語警告を記録します。
+  - **不定値・無限ループ**: 不定アドレスへの `LD`/`ST` は警告付き続行、不定アドレス分岐・不定命令フェッチは `undefinedJump` / `undefinedInstruction` で停止、`maxSteps` 超過時は `maxSteps` で停止します。
+  - **CI/CD 冪等性**: 既に公開済みのバージョンに対する `main` プッシュ（ドキュメント修正等）やシークレット未設定時は、リリースジョブを失敗させずに安全にスキップします。

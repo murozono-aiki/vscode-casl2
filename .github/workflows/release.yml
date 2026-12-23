@@ -1,0 +1,128 @@
+name: Release VS Code Extension
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Extract package metadata
+        id: meta
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            const lines = [
+              'publisher=' + pkg.publisher,
+              'name=' + pkg.name,
+              'version=' + pkg.version,
+              'vsix_path=' + pkg.name + '-' + pkg.version + '.vsix',
+            ];
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, lines.join('\n') + '\n');
+          "
+
+      - name: Package VSIX
+        run: npm run package
+
+      - name: Publish to VS Code Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          PUBLISHER: ${{ steps.meta.outputs.publisher }}
+          NAME: ${{ steps.meta.outputs.name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          VSIX_PATH: ${{ steps.meta.outputs.vsix_path }}
+        run: |
+          if [ -z "${VSCE_PAT}" ]; then
+            echo "::warning::VSCE_PAT secret is not configured; skipping VS Code Marketplace publish."
+            exit 0
+          fi
+
+          ALREADY_PUBLISHED=$(node -e "
+            const { execFileSync } = require('node:child_process');
+            const extId = process.env.PUBLISHER + '.' + process.env.NAME;
+            try {
+              const out = execFileSync('npx', ['--no-install', 'vsce', 'show', extId, '--json'], {
+                encoding: 'utf8',
+                stdio: ['ignore', 'pipe', 'pipe'],
+              });
+              const data = JSON.parse(out);
+              const versions = Array.isArray(data.versions) ? data.versions : [];
+              const found = versions.some((v) => v && v.version === process.env.VERSION);
+              console.log(found ? 'true' : 'false');
+            } catch {
+              console.log('false');
+            }
+          ")
+
+          if [ "${ALREADY_PUBLISHED}" = "true" ]; then
+            echo "Version ${VERSION} is already published on VS Code Marketplace. Skipping."
+            exit 0
+          fi
+
+          npx --no-install vsce publish --packagePath "${VSIX_PATH}" -p "${VSCE_PAT}"
+
+      - name: Publish to Open VSX Registry
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          PUBLISHER: ${{ steps.meta.outputs.publisher }}
+          NAME: ${{ steps.meta.outputs.name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          VSIX_PATH: ${{ steps.meta.outputs.vsix_path }}
+        run: |
+          if [ -z "${OVSX_PAT}" ]; then
+            echo "::warning::OVSX_PAT secret is not configured; skipping Open VSX publish."
+            exit 0
+          fi
+
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "https://open-vsx.org/api/${PUBLISHER}/${NAME}/${VERSION}")
+          if [ "${HTTP_CODE}" = "200" ]; then
+            echo "Version ${VERSION} is already published on Open VSX Registry. Skipping."
+            exit 0
+          fi
+
+          npx --yes ovsx publish "${VSIX_PATH}" -p "${OVSX_PAT}"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          VSIX_PATH: ${{ steps.meta.outputs.vsix_path }}
+        run: |
+          if gh release view "v${VERSION}" >/dev/null 2>&1; then
+            echo "GitHub Release v${VERSION} already exists. Skipping."
+            exit 0
+          fi
+
+          gh release create "v${VERSION}" "${VSIX_PATH}" --title "v${VERSION}" --generate-notes
