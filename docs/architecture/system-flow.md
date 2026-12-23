@@ -109,18 +109,18 @@ sequenceDiagram
     participant Rel as GitHub Releases
 
     Dev->>GH: git push origin main
-    GH->>GHA: push トリガー起動
+    GH->>GHA: push トリガー起動 (environment: release / id-token: write)
     GHA->>GHA: npm ci / typecheck / lint / test
     GHA->>GHA: package.json から version 抽出 & npm run package (VSIX生成)
-    alt VSCE_PAT 設定済み & 未公開バージョン
-        GHA->>VSCE: vsce publish --packagePath <vsix>
-    else 未設定 / 公開済み
-        GHA->>GHA: 警告出力またはスキップ
+    alt 未公開バージョン
+        GHA->>VSCE: vsce publish --oidc --skip-duplicate --packagePath <vsix>
+    else 公開済み
+        GHA->>GHA: スキップ
     end
-    alt OVSX_PAT 設定済み & 未公開バージョン
-        GHA->>OVSX: ovsx publish <vsix>
-    else 未設定 / 公開済み
-        GHA->>GHA: 警告出力またはスキップ
+    alt 未公開バージョン
+        GHA->>OVSX: ovsx publish --trusted-publishing <vsix>
+    else 公開済み
+        GHA->>GHA: スキップ
     end
     alt v<version> リリース未作成
         GHA->>Rel: gh release create v<version> <vsix> --generate-notes
@@ -144,4 +144,4 @@ sequenceDiagram
   - **未閉じ文字リテラル・解釈不能行**: 例外を投げず原文を保護してスキップし、`OutputChannel` に日本語警告を記録します。
   - **設定値不正**: `normalizeAlignmentConfig` が安全な既定値へフォールバックし、日本語警告を記録します。
   - **不定値・無限ループ**: 不定アドレスへの `LD`/`ST` は警告付き続行、不定アドレス分岐・不定命令フェッチは `undefinedJump` / `undefinedInstruction` で停止、`maxSteps` 超過時は `maxSteps` で停止します。
-  - **CI/CD 冪等性**: 既に公開済みのバージョンに対する `main` プッシュ（ドキュメント修正等）やシークレット未設定時は、リリースジョブを失敗させずに安全にスキップします。
+  - **CI/CD 冪等性**: 既に公開済みのバージョンに対する `main` プッシュ（ドキュメント修正等）では、リリースジョブは公開ステップを安全にスキップします。

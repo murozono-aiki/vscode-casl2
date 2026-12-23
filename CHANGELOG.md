@@ -2,6 +2,12 @@
 
 この拡張機能のリリース履歴です。詳細な設計決定記録（ADR）や開発ドキュメントは [GitHub リポジトリ](https://github.com/murozono-aiki/vscode-casl2) の `docs/records/CHANGELOG.md` を参照してください。
 
+## [1.4.2] - 2026-12-23
+
+### Changed
+- `.github/workflows/release.yml` の VS Code Marketplace / Open VSX 公開認証を長期 PAT（`VSCE_PAT` / `OVSX_PAT`）方式から GitHub Actions OIDC の **Trusted Publishing** 方式（`environment: release`, `id-token: write`, `--oidc` / `--trusted-publishing`）へ移行
+- `docs/rules/operations.md` および `docs/architecture/system-flow.md` を OIDC Trusted Publishing 運用に合わせて更新
+
 ## [1.4.1] - 2026-12-23
 
 ### Added

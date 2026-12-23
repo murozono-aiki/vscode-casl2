@@ -65,17 +65,18 @@
 ## 6. デプロイ・自動リリース方針
 
 - **CI/CD 自動リリース（`.github/workflows/release.yml`）**:
-  - `main` ブランチへのプッシュ（および手動 `workflow_dispatch`）をトリガーに、GitHub Actions が以下を順に実行します。
+  - `main` ブランチへのプッシュ（および手動 `workflow_dispatch`）をトリガーに、GitHub Actions（`environment: release`、`permissions: contents: write, id-token: write`）が以下を順に実行します。
     1. `npm ci` / `npm run typecheck` / `npm run lint` / `npm test`
     2. `npm run package` による VSIX パッケージ生成
-    3. **VS Code Marketplace** への公開（`npx --no-install vsce publish`）
-    4. **Open VSX Registry** への公開（`npx --yes ovsx publish`）
+    3. **VS Code Marketplace** への公開（OIDC Trusted Publishing: `npx --no-install vsce publish --oidc --skip-duplicate --packagePath <vsix>`）
+    4. **Open VSX Registry** への公開（OIDC Trusted Publishing: `npx --yes ovsx publish --trusted-publishing <vsix>`）
     5. **GitHub Releases** へのリリース作成・VSIX 添付（`gh release create v<version>`）
   - 各公開ステップは対象バージョンの存在を事前確認する**冪等設計**となっており、既に公開済みのバージョンに対するプッシュでは自動的にスキップされます。新しいバージョンを公開する際は、`package.json` / `package-lock.json` / `CHANGELOG.md` / `docs/records/CHANGELOG.md` のバージョンを上げて `main` へプッシュしてください。
-- **必要な GitHub Secrets**:
-  - リポジトリの `Settings` → `Secrets and variables` → `Actions` に以下を設定します。
-    - `VSCE_PAT`: Azure DevOps で発行した VS Code Marketplace 公開用 PAT（`Marketplace -> Manage` スコープ）
-    - `OVSX_PAT`: Open VSX Registry で発行した公開用アクセストークン（事前に Namespace 作成・利用規約同意が必要）
-  - シークレットが未設定の場合、該当レジストリへの公開ステップは警告を出して安全にスキップします。
+- **Trusted Publishing (OIDC) の設定要件（長期 PAT シークレット不要）**:
+  - `VSCE_PAT` / `OVSX_PAT` などの長期アクセストークンは不要です（残っている場合は PAT 認証が優先される恐れがあるため削除を推奨します）。
+  - 代わりに、以下の 3 箇所でリポジトリ（`murozono-aiki/vscode-casl2`）・ワークフロー名（`release.yml`）・GitHub Environment 名（`release`）を一致させて紐づけます。
+    1. **VS Code Marketplace**: Publisher 管理画面の `Trusted Publishing` ポリシー
+    2. **Open VSX Registry**: `Settings` → `Trusted Publishers`（初回のみ PAT で最低 1 バージョン公開済みであること）
+    3. **GitHub リポジトリ**: `Settings` → `Environments` で `release` 環境を作成し、`Deployment branches and tags` を `main` に制限（保護ルールは手動設定が必要）
 - **エージェントによる直接公開の禁止**:
   - **ユーザーから特段の指定・指示がない限り、エージェントがローカル環境から直接 `vsce publish` や `ovsx publish` を実行しないでください**。リリースは `main` へのプッシュ経由で GitHub Actions から行うことを標準運用とします。

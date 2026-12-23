@@ -5,6 +5,21 @@
 
 ---
 
+## [1.4.2] - 2026-12-23 (Trusted Publishing OIDC 化・GitHub Environment `release` 対応)
+
+### 追加・変更内容
+- `.github/workflows/release.yml` の公開認証を長期 PAT（`VSCE_PAT` / `OVSX_PAT`）方式から **GitHub Actions OIDC による Trusted Publishing** 方式へ切り替え、`permissions` に `id-token: write`、ジョブに `environment: release` を追加
+- VS Code Marketplace 公開を `npx --no-install vsce publish --oidc --skip-duplicate --packagePath <vsix>`、Open VSX Registry 公開を `npx --yes ovsx publish --trusted-publishing <vsix>` へ変更（公開済みバージョンの事前チェックによる冪等性は維持）
+- `docs/rules/operations.md`・`docs/architecture/system-flow.md` を OIDC Trusted Publishing + GitHub Environment `release` 運用に合わせて更新
+- バージョンを `1.4.2` へ更新（`package.json`, `package-lock.json`, `CHANGELOG.md`, `docs/records/CHANGELOG.md`）
+
+#### ADR-022: 長期 PAT から GitHub Actions OIDC Trusted Publishing + GitHub Environment `release` へ移行
+- **背景**: 長期アクセストークン（`VSCE_PAT` / `OVSX_PAT`）を GitHub Secrets に保管・ローテーションする運用は漏洩リスクと管理コストがあり、Azure DevOps 側でもグローバル PAT 廃止が進んでいる。VS Code Marketplace と Open VSX Registry の双方が GitHub Actions OIDC による Trusted Publishing に対応しているため、より安全な認証方式へ移行することとした。
+- **決定**: ワークフロー（`.github/workflows/release.yml`）に `id-token: write` と `environment: release` を設定し、`vsce publish --oidc --skip-duplicate` および `ovsx publish --trusted-publishing` へ切り替える。PAT 未設定時のスキップ分岐は廃止し、両レジストリ・GitHub Environments の 3 箇所で `release` 環境を一致させる運用とする。
+- **影響・利点**: 長期シークレットの保存が不要となり、短命な OIDC トークンと GitHub Environment のブランチ保護により安全に自動リリースできる。
+
+---
+
 ## [1.4.1] - 2026-12-23 (`/setup-project-docs` 準拠のドキュメント再構築・自動リリースワークフロー導入)
 
 ### 追加・変更内容
